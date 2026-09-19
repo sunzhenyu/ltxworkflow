@@ -10,6 +10,17 @@ export const metadata: Metadata = {
 
 const entries = [
   {
+    date: "2026-09-19",
+    title: "Creative Lab LoRAs — 24 Official Lightricks Adapters for LTX 2.3 & 2.5",
+    items: [
+      "New: 9 LTX 2.5 Creative Lab LoRAs released 2026-09-08..15 — Ingredients (reference-sheet control), Clean Plate, Deblur, Decompression, Colorization, Water Simulation, Day-to-Night, Cinemagraph, and Slow Motion Control (I2V speed knob, ships an official ComfyUI workflow). The LTX 2.3 files don't work on 2.5; these are retrained ports",
+      "New: 15 LTX 2.3 Creative Lab LoRAs we'd missed (published June–July 2026, each in its own gated repo) — Ingredients, In/Outpainting, Dub-It, Deblur, Decompression, Colorization, Water Simulation, Day-to-Night, Relight (sun direction), Clean Plate, Instant Shave, Cross-Eyed, Pixel Spatial Upscaler ×2 / ×4, Cinemagraph, Foley V2A (video-to-audio)",
+      "Each entry lists the trigger word, recommended LoRA strength, trained resolution bucket, and out-of-scope cases taken from the Lightricks model card",
+      "Models page: new 'Creative Lab LoRAs' groups for both families; LTX 2.5 setup guide gets a matching section",
+      "Update check now scans every Lightricks repo, not just the main LTX-2.3 / LTX-2.5 ones — that's how this batch slipped through",
+    ],
+  },
+  {
     date: "2026-09-09",
     title: "Pruna Fast VAE for LTX 2.3 + Smaller Gemma 4 GGUF Encoders",
     items: [

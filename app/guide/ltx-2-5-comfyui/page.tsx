@@ -39,6 +39,15 @@ const FOLDER: Record<string, string> = {
   "ltx25-temporal-upscaler-x2": "ComfyUI/models/latent_upscale_models/",
   "ltx25-duration-head": "ComfyUI/models/model_patches/",
   "ltx25-ic-lora-pixel-upscaler-x2": "ComfyUI/models/loras/",
+  "ltx25-ic-lora-ingredients": "ComfyUI/models/loras/",
+  "ltx25-ic-lora-clean-plate": "ComfyUI/models/loras/",
+  "ltx25-ic-lora-deblur": "ComfyUI/models/loras/",
+  "ltx25-ic-lora-decompression": "ComfyUI/models/loras/",
+  "ltx25-ic-lora-colorization": "ComfyUI/models/loras/",
+  "ltx25-ic-lora-water-simulation": "ComfyUI/models/loras/",
+  "ltx25-ic-lora-day-to-night": "ComfyUI/models/loras/",
+  "ltx25-lora-cinemagraph": "ComfyUI/models/loras/",
+  "ltx25-lora-slow-motion-control": "ComfyUI/models/loras/",
 };
 
 const models25 = MODELS.filter((m) => familyOf(m) === "2.5");
@@ -63,6 +72,17 @@ const optionalIds = [
   "ltx25-temporal-upscaler-x2",
   "ltx25-duration-head",
   "ltx25-ic-lora-pixel-upscaler-x2",
+];
+const creativeLabIds = [
+  "ltx25-ic-lora-ingredients",
+  "ltx25-ic-lora-clean-plate",
+  "ltx25-ic-lora-deblur",
+  "ltx25-ic-lora-decompression",
+  "ltx25-ic-lora-colorization",
+  "ltx25-ic-lora-water-simulation",
+  "ltx25-ic-lora-day-to-night",
+  "ltx25-lora-cinemagraph",
+  "ltx25-lora-slow-motion-control",
 ];
 
 function FileTable({ ids }: { ids: string[] }) {
@@ -206,6 +226,19 @@ pip install -r requirements.txt`}
           <h2 className="font-bold text-lg">6. Optional components</h2>
           <p className="text-gray-400 text-sm">Distillation LoRA, latent upscalers for two-stage pipelines, the duration-head patch, and the IC-LoRA pixel upscaler.</p>
           <FileTable ids={optionalIds} />
+        </div>
+
+        <div className="bg-gray-900 rounded-xl p-5 space-y-3">
+          <h2 className="font-bold text-lg">6b. Creative Lab LoRAs (task-specific, optional)</h2>
+          <p className="text-gray-400 text-sm">
+            Lightricks published LTX 2.5 ports of its video-to-video IC-LoRAs on 2026-09-08..10 — restoration (Deblur,
+            Decompression, Colorization), VFX (Water Simulation, Clean Plate), relighting (Day-to-Night), reference-sheet
+            control (Ingredients), a Cinemagraph style LoRA, and a Slow Motion Control I2V LoRA (2026-09-15). Each lives in its own repo; all but Slow Motion are gated. The LTX 2.3 versions do
+            not work on 2.5. Most need a trigger word in the prompt (DEBLUR, ENHANCE QUALITY, COLORIZE, ADD WATER,
+            CINEMAGRAPH_MOTION) and Lightricks recommends stage-1-only inference at native resolution so the reference
+            video stays attached through the whole denoise.
+          </p>
+          <FileTable ids={creativeLabIds} />
         </div>
 
         <div className="bg-gray-900 rounded-xl p-5 space-y-3">

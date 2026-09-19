@@ -178,7 +178,10 @@ export default async function ModelDetailPage({
     (model.type === "fp8" && model.filename.includes("distilled")) ||
     (model.type === "lora" && model.id.includes("distilled"));
   const isVaeOrComponent = ["ltx23-vae", "ltx23-audio-vae", "ltx23-video-vae", "ltx23-pruna-vae", "ltx23-text-projection"].includes(model.id);
-  const isUpscaler = model.id.includes("upscaler") || model.id.includes("temporal");
+  // Pixel-upscaler IC-LoRAs are LoRAs, not latent upscalers — exclude them
+  // so they don't get matched to the two-stage latent-upscaler workflow.
+  const isUpscaler =
+    !model.id.includes("ic-lora") && (model.id.includes("upscaler") || model.id.includes("temporal"));
 
   // Every workflow name below is a verified LTX 2.3 official workflow JSON.
   // LTX 2.5's official workflow graphs/node names aren't verifiable yet, so

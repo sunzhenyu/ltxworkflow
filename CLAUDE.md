@@ -1,31 +1,42 @@
 @AGENTS.md
 
-## 检查 LTX-2.3 更新
+## 检查 LTX 更新
 
 当用户说"检查更新"或"check updates"时，执行以下步骤：
 
-1. 用 curl 直接抓取 HuggingFace API（不用 WebFetch，WebFetch 对 HuggingFace 不可用）：
+1. 用 curl 直接抓取 HuggingFace API（不用 WebFetch，WebFetch 对 HuggingFace 不可用）。
+   **两层扫描，缺一不可**——主仓库只覆盖权重文件，Lightricks 的 LoRA / IC-LoRA 每个都是独立仓库，只查主仓库会漏（2026-09 就漏了 23 个）：
    ```bash
-   curl -sL --max-time 30 "https://huggingface.co/api/models/Lightricks/LTX-2.3" -o /tmp/ltx23-api.json
-   curl -sL --max-time 30 "https://huggingface.co/api/models/Kijai/LTX2.3_comfy" -o /tmp/kijai-api.json
+   # 层 1：主仓库 + 社区量化仓库（看有没有新权重文件）
+   for pair in "Lightricks/LTX-2.3:ltx23" "Kijai/LTX2.3_comfy:kijai" "Lightricks/LTX-2.5:ltx25" \
+               "Abiray/LTX-2.5-Distilled-GGUF:abiray" "elix3r/gemma4-12b-with-proj-ltx-2.5-GGUF:elix3r"; do
+     curl -sL --max-time 30 "https://huggingface.co/api/models/${pair%%:*}" -o "/tmp/${pair##*:}-api.json"
+   done
+   # 层 2：Lightricks 全账号（看有没有新开的仓库，按最近修改排序）
+   curl -sL --max-time 30 "https://huggingface.co/api/models?author=Lightricks&sort=lastModified&direction=-1&limit=40" -o /tmp/lightricks-all.json
    ```
    如果 curl 也超时（exit 28），说明本地网络无法访问 HuggingFace，改用 WebSearch 搜索最新文件信息。
 
-2. 解析 API 结果：
+2. 解析并对比 `lib/models.ts`：
    ```bash
    python3 -c "
-   import json
-   data = json.load(open('/tmp/kijai-api.json'))
-   files = [s['rfilename'] for s in data.get('siblings',[])]
-   for f in files:
-       if f.endswith('.safetensors'): print(f)
+   import json, re
+   src = open('lib/models.ts').read()
+   files = {f.split('/')[-1] for f in re.findall(r'filename:\s*\"([^\"]+)\"', src)}
+   repos = set(re.findall(r'hfUrl:\s*\"https://huggingface.co/([^/\"]+/[^/\"]+)', src))
+   for tag in ['ltx23','kijai','ltx25','abiray','elix3r']:
+       d = json.load(open(f'/tmp/{tag}-api.json'))
+       new = [s['rfilename'] for s in d.get('siblings',[]) if s['rfilename'].endswith(('.safetensors','.gguf')) and s['rfilename'].split('/')[-1] not in files]
+       print(tag, d.get('lastModified','')[:10], 'new files:', new)
+   for m in json.load(open('/tmp/lightricks-all.json')):
+       if 'LTX-2.' in m['id'] and m['id'] not in repos: print('NEW REPO:', m.get('lastModified','')[:10], m['id'])
    "
    ```
 
-3. 读取 `lib/models.ts` 中已有的模型文件名
-4. 对比两者，找出新增的 `.safetensors` 文件
-5. 如果有新模型：列出新内容，询问是否更新 `models.ts` 和 `app/changelog/page.tsx`
-6. 如果没有新内容：报告"No updates found"
+3. 对每个新仓库，用 `?blobs=true` 拉文件名和精确体积；README 会被 gated 挡住，但 **HF 页面 HTML 里嵌了渲染好的 model card**——`curl` 页面本身、找 `class="model-card-content"` 之后的文本，可以拿到触发词、推荐强度、训练分辨率、out-of-scope 说明。只写 model card 里有的事实，不编造。
+
+4. 如果有新模型：列出新内容，询问是否更新 `models.ts` 和 `app/changelog/page.tsx`
+5. 如果没有新内容：报告"No updates found"（同时报告各仓库下载量变化）
 
 ## 通用内容生成流程（博客 & Resources）
 

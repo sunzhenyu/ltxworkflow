@@ -53,9 +53,25 @@ const LTX_25_GROUPS = [
       "ltx25-spatial-upscaler-x2",
       "ltx25-temporal-upscaler-x2",
       "ltx25-duration-head",
-      "ltx25-ic-lora-pixel-upscaler-x2",
     ],
     note: "Video VAE is required for every setup. Duration head and video-vae-conv are new in 2.5, with no LTX 2.3 equivalent. All official LTX 2.5 repos are gated — sign in to HuggingFace and accept the license before downloading.",
+  },
+  {
+    id: "25-creative-lab",
+    label: "LTX 2.5 · Creative Lab LoRAs — Restoration, VFX, Relighting (Official Lightricks)",
+    ids: [
+      "ltx25-ic-lora-ingredients",
+      "ltx25-ic-lora-clean-plate",
+      "ltx25-ic-lora-deblur",
+      "ltx25-ic-lora-decompression",
+      "ltx25-ic-lora-colorization",
+      "ltx25-ic-lora-water-simulation",
+      "ltx25-ic-lora-day-to-night",
+      "ltx25-ic-lora-pixel-upscaler-x2",
+      "ltx25-lora-cinemagraph",
+      "ltx25-lora-slow-motion-control",
+    ],
+    note: "Video-to-video IC-LoRAs retrained on LTX-2.5-22B (released 2026-09-08..10) — the LTX 2.3 files do not work on 2.5. Each repo is separately gated. Most use a trigger word (DEBLUR, ENHANCE QUALITY, COLORIZE, ADD WATER, CINEMAGRAPH_MOTION); Lightricks recommends stage-1-only inference at native resolution so the reference stays attached through the whole denoise. Place in models/loras/.",
   },
 ];
 
@@ -103,7 +119,7 @@ const VRAM_GROUPS = [
   },
   {
     id: "ic-lora",
-    label: "LTX 2.3 · IC-LoRA Family — Control, HDR, LipDub (Official Lightricks)",
+    label: "LTX 2.3 · IC-LoRA Control Family — Union, Motion Track, HDR, LipDub (Official Lightricks)",
     ids: [
       "ltx23-ic-lora-union",
       "ltx23-ic-lora-motion-track",
@@ -112,6 +128,29 @@ const VRAM_GROUPS = [
       "ltx23-ic-lora-lipdub",
     ],
     note: "IC-LoRAs (In-Context LoRAs) attach to the dev model for structural control (pose/depth/edges), motion trajectories, 16-bit HDR generation, and lip-dub. Use the official IC-LoRA ComfyUI workflow with LTXICLoRALoaderModelOnly + LTXAddVideoICLoRAGuide at Reference Downscale Factor 0.5. Place in models/loras/. — See Guide step 7 for the full how-to.",
+  },
+  {
+    id: "creative-lab",
+    label: "LTX 2.3 · Creative Lab LoRAs — Restoration, VFX, Relighting, Audio (Official Lightricks)",
+    ids: [
+      "ltx23-ic-lora-ingredients",
+      "ltx23-ic-lora-in-outpainting",
+      "ltx23-ic-lora-dubit",
+      "ltx23-ic-lora-deblur",
+      "ltx23-ic-lora-decompression",
+      "ltx23-ic-lora-colorization",
+      "ltx23-ic-lora-water-simulation",
+      "ltx23-ic-lora-day-to-night",
+      "ltx23-ic-lora-relight",
+      "ltx23-ic-lora-clean-plate",
+      "ltx23-ic-lora-instant-shave",
+      "ltx23-ic-lora-cross-eyed",
+      "ltx23-ic-lora-pixel-upscaler-x2",
+      "ltx23-ic-lora-pixel-upscaler-x4",
+      "ltx23-lora-cinemagraph",
+      "ltx23-lora-foley-v2a",
+    ],
+    note: "Task-specific video-to-video adapters Lightricks published June–July 2026, each in its own gated repo. Most use a trigger word (DEBLUR, ENHANCE QUALITY, COLORIZE, ADD WATER, REMOVEBEARD, CINEMAGRAPH_MOTION) and a two-part 'Reference shows … / Edited shows …' caption. Run stage-1-only at native resolution — the stage-2 upscaler drops the reference and drifts identity. Place in models/loras/.",
   },
   {
     id: "text-encoders",
@@ -334,6 +373,9 @@ export default function ModelsPage() {
                         {m.badge && (
                           <span className="text-xs bg-violet-700 text-violet-100 px-2 py-0.5 rounded-full">{m.badge}</span>
                         )}
+                        {m.gated && (
+                          <span className="text-xs bg-gray-700 text-gray-200 px-2 py-0.5 rounded-full">🔒 Gated</span>
+                        )}
                       </div>
                     </div>
                     <Link
@@ -358,7 +400,7 @@ export default function ModelsPage() {
                         rel="noopener noreferrer"
                         className="flex-1 text-center text-xs bg-violet-700 hover:bg-violet-600 text-white py-2 rounded-lg transition-colors font-medium"
                       >
-                        Download →
+                        {m.gated ? "HF Page →" : "Download →"}
                       </a>
                       <Link
                         href={`/models/${m.id}`}
