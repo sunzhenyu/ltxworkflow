@@ -259,18 +259,15 @@ export default async function ModelDetailPage({
   };
 
   return (
-    <main className="[overflow-wrap:anywhere] max-w-6xl mx-auto px-4 py-8 space-y-8">
+    <main className="[overflow-wrap:anywhere] max-w-6xl mx-auto px-4 py-5 md:py-8 space-y-5 md:space-y-8">
       <Nav activeHref="/models" />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
 
       <article className="space-y-6">
-        <nav className="text-sm">
-          <Link href="/models" className="text-violet-400 hover:text-violet-300">
+        <header className="flex flex-col gap-3 bg-violet-950/40 border border-violet-700/50 rounded-xl p-4 text-sm">
+          <Link href="/models" className="self-start text-violet-300 hover:underline">
             ← All Models
           </Link>
-        </nav>
-
-        <header className="space-y-3">
           <div className="flex items-center gap-2 flex-wrap">
             {model.badge && (
               <span className="bg-violet-700 text-violet-100 text-xs px-2 py-0.5 rounded-full font-medium">
@@ -295,10 +292,6 @@ export default async function ModelDetailPage({
           <h1 className="text-xl md:text-3xl font-extrabold text-gray-100 break-all font-mono">
             {model.filename}
           </h1>
-        </header>
-
-        {/* Download CTA */}
-        <section className="bg-violet-950/40 border border-violet-700/50 rounded-xl p-4 space-y-3 text-sm">
           <p>{model.gated ? "Gated · Sign in and review the repository access terms." : "Public listing · Review the license before use."}</p>
           {model.gated && file && <a className="inline-block text-violet-200 underline" data-model={model.id} href={model.hfUrl.split("/blob/")[0]} target="_blank" rel="noopener noreferrer">Request access on the repository first ↗</a>}
           {!file && <p className="text-amber-200">Exact file unconfirmed · size estimated. Search Files and versions in {model.hfUrl.split("/").slice(3,5).join("/")} for the full filename.</p>}
@@ -315,8 +308,8 @@ export default async function ModelDetailPage({
             <CopyFilenameButton filename={model.filename} />
             <CopyFilenameButton filename={installPath} label="Copy folder" />
           </div>
-          <div className="text-xs text-gray-400 bg-gray-950/40 rounded-lg p-3 font-mono break-all">
-            <span className="text-gray-500">Install path:</span>{" "}
+          <div className="text-xs text-gray-300 bg-gray-950/40 rounded-lg p-3 font-mono break-all">
+            <span className="text-gray-300">Install path:</span>{" "}
             <span className="text-gray-200">{installPath}</span>
             <span className="text-gray-500"> + </span>
             <span className="text-violet-300">{model.filename}</span>
@@ -330,7 +323,7 @@ export default async function ModelDetailPage({
             {id==="ltx23-spatial-upscaler-x2-11" && <Link href="/models/ltx23-spatial-upscaler">Legacy x2 1.0</Link>}
             <Link href="/models#find">Find another file</Link>
           </div>
-        </section>
+        </header>
         <SetupNotes model={model}/>
         <div className="space-y-2">
           <p className="text-lg text-gray-300">{model.name}</p>
