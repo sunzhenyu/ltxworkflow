@@ -331,7 +331,7 @@ export default function WorkflowBuilder() {
                 }} disabled={config.vram === "16gb" || config.useUpscaler} className="w-4 h-4 accent-violet-500" />
                 <span className="text-sm text-gray-300 group-hover:text-white transition-colors">
                   HDR output <span className="text-xs text-gray-500">
-                    {config.vram === "16gb" ? "(needs 24 GB+)" : "(Gemma 3 + HDR LoRA, outputs EXR)"}
+                    {config.vram === "16gb" ? "(needs 24 GB+)" : "(Gemma 3 + HDR LoRA, verify video output)"}
                   </span>
                 </span>
               </label>
@@ -356,10 +356,10 @@ export default function WorkflowBuilder() {
             </div>
             <p className="text-xs text-gray-600">
               {config.vram === "16gb"
-                ? "FP8 transformer (~25 GB) + FP4 Gemma (9.5 GB)"
+                ? "Full checkpoint + FP4 Gemma. Plan for CPU offload and system RAM."
                 : config.vram === "24gb"
-                ? "FP8 transformer + FP4 Gemma — fits 24 GB without offloading"
-                : "FP8 distilled/dev (29 GB, fits resident) + full Gemma BF16. BF16 distilled (46 GB) also available with offloading."}
+                ? "Full checkpoint + FP4 Gemma. CPU offload may be required."
+                : "Full checkpoint + Gemma BF16. Verify RAM and offloading."}
             </p>
           </div>
 
@@ -379,6 +379,12 @@ export default function WorkflowBuilder() {
               </a>
             </div>
             <p className="text-xs text-gray-400 leading-relaxed">{rec.reason}</p>
+            <p className="text-xs text-amber-200">
+              Manual changes after import: set every checkpoint reference (including audio and encoder),
+              Gemma, LoRA paths and strengths, and any x2 loader to the target files below.
+              Set the prompt, seed, input media, mode, dimensions, frames and FPS. Check bypassed
+              branches, control tracks, output format and installed custom nodes before queuing.
+            </p>
 
             {rec.warnings.length > 0 && (
               <div className="space-y-1 border-t border-gray-700 pt-2">
@@ -393,7 +399,7 @@ export default function WorkflowBuilder() {
 
           {/* Required files */}
           <div className="bg-gray-800/60 rounded-xl p-4 space-y-2">
-            <p className="text-xs text-gray-400 font-medium">Required files</p>
+            <p className="text-xs text-gray-400 font-medium">Target files after manual edits</p>
             <ul className="space-y-1">
               {rec.requiredFiles.map((f) => (
                 <li key={f} className="flex items-start gap-1.5 text-xs text-gray-300">

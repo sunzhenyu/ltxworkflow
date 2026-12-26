@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { auth } from "@/auth";
 import {
-  hasPurchased,
+  getPaidBalance,
   ALLOWED_DURATIONS,
   aspectsForModel,
   creditCostFor,
@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
   if (!session?.user?.email) {
     return NextResponse.json({ error: "Sign in required" }, { status: 401 });
   }
-  if(!await hasPurchased(session.user.email))return NextResponse.json({error:"A paid credit purchase is required."},{status:402});
+  if ((await getPaidBalance(session.user.email)) < 6) return NextResponse.json({error:"At least 6 verified paid credits are required."},{status:402});
 
   const userId = session.user.email;
 
@@ -178,7 +178,8 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const deducted = await tryDeductCredits(userId, cost, "spend");
+  const jobId = crypto.randomUUID();
+  const deducted = await tryDeductCredits(userId, cost, "spend", jobId);
   if (!deducted.ok) {
     return NextResponse.json(
       { error: "Insufficient credits", required: cost },
@@ -191,6 +192,7 @@ export async function POST(req: NextRequest) {
   const { data: gen, error: insertError } = await supabase
     .from("generations")
     .insert({
+      id: jobId,
       user_id: userId,
       mode: "i2v",
       model: modelKey,
@@ -214,7 +216,7 @@ export async function POST(req: NextRequest) {
 
   if (insertError || !gen) {
     console.error("[generate] insert error:", insertError);
-    await grantCredits(userId, cost, "refund").catch((err) => {
+    await grantCredits(userId, cost, "refund", jobId).catch((err) => {
       console.error("[generate] refund-after-insert-failure failed:", err);
     });
     return NextResponse.json(

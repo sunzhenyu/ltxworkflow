@@ -22,7 +22,7 @@ export default async function Success({
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
   );
-  const row =
+  let row =
     email && refs.length
       ? (
           await db
@@ -35,6 +35,12 @@ export default async function Success({
             .maybeSingle()
         ).data
       : null;
+  if (!row && email && typeof subscription_id === "string" && /^sub_[a-zA-Z0-9_]{1,128}$/.test(subscription_id)) {
+    const prefix = ("creem-sub-renew-" + subscription_id + "-").replaceAll("_", "\\_");
+    row = (await db.from("credit_transactions").select("id,delta,ref_id")
+      .eq("user_id", email).eq("reason", "purchase").like("ref_id", prefix + "%")
+      .order("created_at", { ascending: false }).limit(1).maybeSingle()).data;
+  }
   return (
     <main className="p-6 max-w-3xl mx-auto space-y-6">
       <h1 className="text-2xl font-bold">

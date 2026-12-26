@@ -1,10 +1,8 @@
-import Logo from "@/components/Logo";
 import Nav from "@/components/Nav";
 import Footer from "@/components/Footer";
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import UserMenu from "@/components/UserMenu";
 
 export default async function ProfilePage() {
   const session = await auth();

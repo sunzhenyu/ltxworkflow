@@ -25,7 +25,7 @@ export default function ServiceNotice() {
       </p>
       <div className="flex flex-wrap gap-4 text-violet-300">
         <Link href="/workflows">Local workflows →</Link>
-        <Link href="/workflow-checker">Check JSON →</Link>
+        <a href="/workflow-checker">Check JSON →</a>
         <Link href="/resources/showcase">Compare examples →</Link>
         <Link href="/generate">History & balance →</Link>
       </div>

@@ -4,7 +4,7 @@ export default function Footer() {
   return (
     <footer className="border-t border-gray-800 pt-8 pb-4 text-sm text-gray-500 space-y-4">
       <p>
-        <Link className="text-violet-300" href="/workflows">LTX 2.5 and 2.3 local workflows</Link> · <Link href="/workflow-checker">Check JSON</Link> · <Link href="/generate">Online status and history</Link> · <Link href="/pricing">Manage billing</Link>
+        <Link className="text-violet-300" href="/workflows">LTX 2.5 and 2.3 local workflows</Link> · <a href="/workflow-checker">Check JSON</a> · <Link href="/generate">Online status and history</Link> · <Link href="/pricing">Manage billing</Link>
       </p>
 
       {/* Featured Badges Marquee */}

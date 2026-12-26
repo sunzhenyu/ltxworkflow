@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { getBalance, WELCOME_CREDITS } from "@/lib/credits";
+import { getBalance, getPaidBalance, WELCOME_CREDITS } from "@/lib/credits";
 
 // GET /api/credits/balance — returns the current user's credit balance.
 // Read only.
@@ -22,6 +22,7 @@ export async function GET() {
     const balance = await getBalance(session.user.email);
     return NextResponse.json({
       balance,
+      paidBalance: await getPaidBalance(session.user.email),
       signedIn: true,
       welcomeAmount: WELCOME_CREDITS,
     });

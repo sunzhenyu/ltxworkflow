@@ -69,14 +69,14 @@ export default async function PackPage() {
         {!pro.isPro && (
           <div className="bg-gradient-to-r from-violet-900/40 to-purple-900/40 border border-violet-700/50 rounded-xl p-4 flex items-center justify-between flex-wrap gap-3">
             <div className="text-sm">
-              <p className="text-white font-semibold">Get every workflow + new ones each week</p>
-              <p className="text-violet-200">Skip the trial-and-error. Pay once, save hours.</p>
+              <p className="text-white font-semibold">Existing Pro access</p>
+              <p className="text-violet-200">Sign in with your original account to access your downloads.</p>
             </div>
             <Link
               href="/pricing"
               className="bg-violet-600 hover:bg-violet-500 text-white text-sm font-semibold px-5 py-2.5 rounded-lg transition-colors"
             >
-              See pricing →
+              Billing and support →
             </Link>
           </div>
         )}
@@ -98,7 +98,7 @@ export default async function PackPage() {
           <p className="text-sm text-gray-500">
             {pro.isPro
               ? "Click any workflow to view details and download."
-              : "Preview is open. Downloads unlock with Pro."}
+              : "Preview is open. Downloads require existing Pro access."}
           </p>
         </div>
         {premium.length > 0 ? (

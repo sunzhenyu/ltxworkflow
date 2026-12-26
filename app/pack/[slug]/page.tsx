@@ -125,14 +125,13 @@ export default async function PackDetailPage({
           {locked ? (
             <div className="space-y-3">
               <p className="text-sm text-gray-300">
-                This workflow is part of the Pro Pack. Unlock it with a Pro plan or one-time
-                purchase.
+                This workflow is part of the Pro Pack. Sign in with your existing Pro account.
               </p>
               <Link
                 href="/pricing"
                 className="inline-block bg-violet-600 hover:bg-violet-500 text-white font-semibold px-5 py-2.5 rounded-lg transition-colors"
               >
-                See pricing →
+                Billing and support →
               </Link>
             </div>
           ) : (

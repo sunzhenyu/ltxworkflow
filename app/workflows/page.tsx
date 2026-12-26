@@ -40,7 +40,7 @@ const workflows = [
     tags: ["ICLoRA", "LoRA", "Control", "Distilled", "Advanced"],
     vram: "16GB+",
     steps: "8 steps, CFG=1",
-    useCase: "Image-conditioned LoRA with union control net. Apply a LoRA and control signal simultaneously for precise video generation from a reference image.",
+    useCase: "Select the reference video and image. Review Canny and DepthCrafter dependencies, including first-run downloads.",
   },
   {
     name: "ICLoRA Motion Track Distilled",
@@ -54,9 +54,9 @@ const workflows = [
     name: "ICLoRA HDR Distilled",
     file: "LTX-2.3_ICLoRA_HDR_Distilled.json",
     tags: ["ICLoRA", "HDR", "LoRA", "Distilled", "Advanced"],
-    vram: "16GB+",
+    vram: "24GB+",
     steps: "8 steps, CFG=1",
-    useCase: "Generate HDR video with enhanced dynamic range. Uses the ICLoRA HDR LoRA and Gemma 3 text encoder for better color grading and highlight/shadow detail.",
+    useCase: "Generate HDR video with enhanced dynamic range. Choose a source video and verify SaveVideo output settings. EXR export requires a separate writer.",
   },
 ];
 
@@ -68,7 +68,7 @@ export default function WorkflowsPage() {
       <div className="space-y-2">
         <h1 className="text-3xl font-extrabold">LTX 2.5 & 2.3 ComfyUI Workflow Configurator</h1>
         <p className="text-gray-400">
-          Configure a local graph below or <Link className="underline" href="/workflow-checker">inspect your existing JSON</Link>.
+          Configure a local graph below or <a className="underline" href="/workflow-checker">inspect your existing JSON</a>.
         </p>
         <p className="text-xs text-gray-600">
           Available: ltx-2.3_t2v_i2v_single_stage_distilled_full.json · ltx-2.3_t2v_i2v_two_stage_distilled.json · ltx-2.3_iclora_union_control_distilled.json · ltx-2.3_iclora_motion_track_distilled.json · ltx-2.3_iclora_hdr_distilled.json
@@ -83,6 +83,7 @@ export default function WorkflowsPage() {
           <h2 className="text-xl font-bold mb-1">Original 2.3 Workflow Templates</h2>
           <p className="text-gray-400 text-sm">
             Original Lightricks graphs for LTX 2.3. Memory tiers are estimates only.
+            Keep GemmaAPITextEncode bypassed for local use. Review third-party nodes and downloads before running.
             Drag any <strong className="text-gray-200">.json</strong> file into ComfyUI to load it instantly.
           </p>
           <div className="flex gap-3 pt-3">
@@ -135,7 +136,7 @@ export default function WorkflowsPage() {
           {[
             { q: "First time with LTX 2.3?", a: "Single Stage Distilled", detail: "Fastest setup. Check memory first. T2V + I2V in one workflow." },
             { q: "Want higher resolution output?", a: "Two Stage Distilled", detail: "Generate at low res, then upscale 2× with the spatial upscaler model." },
-            { q: "Have a LTX 2.3 LoRA?", a: "ICLoRA Union Control", detail: "Apply LoRA + control signal together. Use with a reference image." },
+            { q: "Have a LTX 2.3 LoRA?", a: "ICLoRA Union Control", detail: "Apply LoRA + control signal together. Check both video and image inputs." },
             { q: "Want to control motion paths?", a: "ICLoRA Motion Track", detail: "Draw motion trajectories to control how subjects move in the video." },
             { q: "Want HDR / cinematic dynamic range?", a: "ICLoRA HDR", detail: "Uses the HDR LoRA + Gemma 3 encoder for enhanced highlights and shadows." },
           ].map((item) => (

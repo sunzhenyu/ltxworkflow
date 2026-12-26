@@ -59,16 +59,22 @@ export async function POST(request: NextRequest) {
         const productId = (product.id as string) || (obj.product_id as string) || undefined;
         const userId = userIdFromObject(obj);
         const checkoutId = (obj.id as string) || undefined;
+        const order = obj.order as Record<string, unknown> | undefined;
+        if (order?.status !== "paid" || typeof order.amount !== "number" || order.amount <= 0)
+          throw Error("Checkout payment needs verification");
 
         // Upsert subscription tracking row for lifetime/legacy one-time products.
         const lifetimeProductId = process.env.NEXT_PUBLIC_CREEM_LIFETIME_PRODUCT_ID;
         const legacyOneTimeProductId = process.env.NEXT_PUBLIC_CREEM_ONE_TIME_PRODUCT_ID;
         const isLifetime = !!lifetimeProductId && productId === lifetimeProductId;
         const isLegacyOneTime = !!legacyOneTimeProductId && productId === legacyOneTimeProductId;
+        const purchasedAt = new Date(event.created_at).getTime();
+        if ((isLifetime || isLegacyOneTime) && !Number.isFinite(purchasedAt))
+          throw Error("Missing legacy purchase date");
         const proUntil = isLifetime
-          ? new Date(Date.now() + 100 * 365 * 24 * 60 * 60 * 1000).toISOString()
+          ? new Date(purchasedAt + 100 * 365 * 24 * 60 * 60 * 1000).toISOString()
           : isLegacyOneTime
-          ? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
+          ? new Date(purchasedAt + 30 * 24 * 60 * 60 * 1000).toISOString()
           : null;
 
         const customer = (obj.customer as Record<string, unknown> | undefined) || {};
@@ -81,12 +87,14 @@ export async function POST(request: NextRequest) {
             product_id: productId,
             status: "active",
             ...(proUntil && { pro_until: proUntil }),
-          });
+          }, { onConflict: "user_id" }).throwOnError();
         }
 
-        // Credit grant: one_time tiers only (subscriptions handled by subscription.active).
+        // Credit grant: one_time tiers only (subscriptions handled by subscription.paid).
         const tier = findTierByProductId(productId);
-        if (tier && tier.type === "one_time" && userId && checkoutId) {
+        if ((!tier && !isLegacyOneTime) || !userId || !checkoutId)
+          throw Error("Missing checkout mapping");
+        if (tier?.type === "one_time") {
           const result = await grantPurchaseCreditsIdempotent(
             userId,
             tier.credits,
@@ -121,26 +129,12 @@ export async function POST(request: NextRequest) {
             subscription_id: subId,
             product_id: productId,
             status: "active",
-            current_period_start: obj.current_period_start,
-            current_period_end: obj.current_period_end,
-          });
+            current_period_start: obj.current_period_start_date ?? obj.current_period_start,
+            current_period_end: obj.current_period_end_date ?? obj.current_period_end,
+          }, { onConflict: "user_id" }).throwOnError();
         }
 
-        const tier = findTierByProductId(productId);
-        if (tier && tier.type === "subscription" && userId && subId) {
-          const result = await grantPurchaseCreditsIdempotent(
-            userId,
-            tier.credits,
-            `creem-sub-init-${subId}`,
-          );
-          console.log(
-            `[creem webhook] sub initial ${tier.id}: granted=${result.granted} balance=${result.balance}`,
-          );
-        } else {
-          console.log(
-            `[creem webhook] ${eventType}: productId=${productId} tier=${tier?.id ?? "none"} userId=${userId ?? "none"}`,
-          );
-        }
+        // Activation may represent a trial. Only a paid period grants credits.
         break;
       }
 
@@ -152,32 +146,46 @@ export async function POST(request: NextRequest) {
         const product = (obj.product as Record<string, unknown> | undefined) || {};
         const productId = (product.id as string) || (obj.product_id as string) || undefined;
 
-        await supabase
-          .from("user_subscriptions")
-          .update({
-            status: "active",
-            current_period_start: obj.current_period_start,
-            current_period_end: obj.current_period_end,
-          })
-          .eq("subscription_id", subId);
-
         const tier = findTierByProductId(productId);
-        if (tier && tier.type === "subscription" && userId && subId) {
-          const periodKey = (obj.current_period_start as string) || event.id;
-          if (!periodKey) throw Error("Renewal needs a stable reference");
-          const result = await grantPurchaseCreditsIdempotent(
-            userId,
-            tier.credits,
-            `creem-sub-renew-${subId}-${periodKey}`,
-          );
-          console.log(
-            `[creem webhook] sub renew ${tier.id}: granted=${result.granted} balance=${result.balance}`,
-          );
-        } else {
-          console.log(
-            `[creem webhook] ${eventType}: productId=${productId} tier=${tier?.id ?? "none"} userId=${userId ?? "none"} subId=${subId ?? "none"}`,
-          );
-        }
+        const start = obj.current_period_start_date ?? obj.current_period_start;
+        const end = obj.current_period_end_date ?? obj.current_period_end;
+        if (!userId || !subId || tier?.type !== "subscription" ||
+            typeof start !== "string" || !Number.isFinite(Date.parse(start)))
+          throw Error("Missing subscription mapping or period");
+        const transaction = obj.last_transaction as Record<string, unknown> | undefined;
+        const amount = transaction?.amount ?? obj.amount;
+        if ((amount !== undefined && (typeof amount !== "number" || amount <= 0)) ||
+            (eventType === "subscription.renewed" && amount === undefined))
+          throw Error("Renewal needs payment verification");
+        const period = new Date(start).toISOString();
+        const ref = `creem-sub-renew-${subId}-${period}`;
+        // Legacy activation grants and noncanonical renewal references cannot
+        // safely be attributed to a period without reconciliation.
+        const { data: legacy, error } = await supabase.from("credit_transactions")
+          .select("ref_id,created_at,user_id,delta").eq("reason", "purchase")
+          .in("ref_id", [`creem-sub-init-${subId}`, `creem-sub-renew-${subId}-${start}`]);
+        if (error) throw error;
+        if (legacy?.some(row => row.user_id !== userId || row.delta !== tier.credits))
+          throw Error("Subscription needs reconciliation");
+        const alreadyPaid = legacy?.some(row => row.ref_id.startsWith("creem-sub-renew-"));
+        if (!alreadyPaid && legacy?.some(row => !Number.isFinite(Date.parse(row.created_at)) ||
+            Date.parse(row.created_at) >= Date.parse(period) - 86400000))
+          throw Error("Review legacy activation before granting");
+        await supabase.from("user_subscriptions").update({
+          status: "active", current_period_start: period, current_period_end: end,
+        }).eq("subscription_id", subId).throwOnError();
+        if (!alreadyPaid) await grantPurchaseCreditsIdempotent(userId, tier.credits, ref);
+        break;
+      }
+
+      case "refund.created":
+      case "dispute.created": {
+        // A cash reversal is not a failed generation. Hold spend until reviewed.
+        const userId = userIdFromObject(obj);
+        if (!userId) throw Error("Reversal needs account reconciliation");
+        await supabase.from("user_credits").upsert(
+          { user_id: userId, billing_hold: true }, { onConflict: "user_id" },
+        ).throwOnError();
         break;
       }
 
@@ -186,7 +194,7 @@ export async function POST(request: NextRequest) {
         await supabase
           .from("user_subscriptions")
           .update({ status: "canceled" })
-          .eq("subscription_id", obj.id);
+          .eq("subscription_id", obj.id).throwOnError();
         break;
 
       default:

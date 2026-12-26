@@ -1,7 +1,12 @@
 export type Family = "2.3" | "2.5";
 export const examplePrompt =
   "Slow push toward the red cup. Steam rises gently. Keep the rim round, the background still and the light constant. Quiet room tone.";
-type GraphNode = { type: string; title?: string; widgets_values: unknown[] };
+type GraphNode = {
+  type: string;
+  title?: string;
+  widgets_values: unknown[];
+  widgets_values_named?: Record<string, unknown>;
+};
 type Graph = {
   nodes: GraphNode[];
   definitions: { subgraphs: { id: string; nodes: GraphNode[] }[] };
@@ -34,15 +39,25 @@ export function configure(
     seed > 2147483647
   )
     throw Error("Invalid preset");
+  // 2.3 stores both positional and named widgets. Keep them in sync for
+  // readers that prefer named fields on import.
+  if (image.widgets_values_named) image.widgets_values_named.image = "red-cup.png";
   image.widgets_values[0] = "red-cup.png";
   const settings = newer
     ? [prompt, false, seconds, 1280, 720, seed, 24]
     : [prompt, false, 1280, 720, seconds, 24, seed];
   outer.widgets_values.splice(0, settings.length, ...settings);
+  if (outer.widgets_values_named) {
+    Object.assign(outer.widgets_values_named, {
+      value: prompt, value_1: false, value_2: 1280, value_3: 720,
+      value_4: seconds, value_5: 24, noise_seed: seed,
+    });
+  }
   const edit = (title: string, value: unknown) => {
     const node = sub.nodes.find((n) => n.title === title);
     if (!node) throw Error("Template changed");
     node.widgets_values[0] = value;
+    if (node.widgets_values_named) node.widgets_values_named.value = value;
   };
   edit("Prompt", prompt);
   edit("Duration", seconds);
@@ -53,6 +68,10 @@ export function configure(
   );
   if (!noise) throw Error("Missing seed");
   noise.widgets_values = [seed, "fixed"];
+  if (noise.widgets_values_named) {
+    noise.widgets_values_named.noise_seed = seed;
+    noise.widgets_values_named.control_after_generate = "fixed";
+  }
   return graph;
 }
 
@@ -109,13 +128,15 @@ export function inspectGraph(input: unknown, inventory = "") {
       (!ui && !object(n.inputs))
     )
       throw Error("Invalid node");
-    seen.add(type);
+    seen.add(basename(type));
     const values = ui ? n.widgets_values : n.inputs;
     if (!object(values) && !Array.isArray(values)) continue;
     for (const [key, value] of Object.entries(values)) {
       if (
         typeof value !== "string" ||
         value.length > 512 ||
+        /^(text|prompt|positive|negative|description)$/i.test(key) ||
+        /^(CLIPTextEncode|CLIPTextEncodeSDXL|Note|MarkdownNote)$/i.test(type) ||
         !/(?:loader|gguf|checkpoint|lora|unet|vae|clip|controlnet|upscale)/i.test(
           type + " " + key,
         )
@@ -127,7 +148,7 @@ export function inspectGraph(input: unknown, inventory = "") {
       files.set(dir + "/" + name, {
         name,
         dir,
-        node: type,
+        node: basename(type),
         listed: list.size ? list.has(name) : null,
       });
     }

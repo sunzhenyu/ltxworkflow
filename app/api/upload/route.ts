@@ -1,4 +1,4 @@
-import {hasPurchased} from "@/lib/credits";
+import {getPaidBalance} from "@/lib/credits";
 import { online, paused } from "@/lib/service";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
@@ -40,7 +40,7 @@ export async function POST(req: NextRequest) {
   if (!session?.user?.email) {
     return NextResponse.json({ error: "Sign in required" }, { status: 401 });
   }
-  if(!await hasPurchased(session.user.email))return NextResponse.json({error:"A paid credit purchase is required."},{status:402});
+  if ((await getPaidBalance(session.user.email)) < 6) return NextResponse.json({error:"At least 6 verified paid credits are required."},{status:402});
 
 
   let formData: FormData;

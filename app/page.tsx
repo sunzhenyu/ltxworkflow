@@ -66,12 +66,12 @@ export default function Home() {
         </div>
 
         <div className="flex gap-3 justify-center flex-wrap pt-3">
-          <Link
+          <a
             href="/workflow-checker"
             className="bg-amber-500 hover:bg-amber-400 text-gray-950 font-semibold px-5 py-2.5 rounded-lg text-sm transition-colors inline-flex items-center gap-2"
           >
             Check a workflow JSON
-          </Link>
+          </a>
           <Link
             href="#vram"
             className="bg-gray-800 hover:bg-gray-700 text-gray-100 font-semibold px-5 py-2.5 rounded-lg text-sm transition-colors inline-flex items-center gap-2"

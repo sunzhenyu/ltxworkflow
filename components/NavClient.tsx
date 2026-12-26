@@ -83,7 +83,7 @@ export default function NavClient({
             if (l.primary) {
               const isActive = activeHref === l.href;
               return (
-                <Link
+                <a
                   key={l.href}
                   href={l.href}
                   className={`bg-amber-500 hover:bg-amber-400 text-gray-950 text-sm font-semibold px-4 py-1.5 rounded-lg transition-colors inline-flex items-center gap-1.5 ${
@@ -92,7 +92,7 @@ export default function NavClient({
                 >
                   <span aria-hidden>✨</span>
                   {l.label}
-                </Link>
+                </a>
               );
             }
 
@@ -195,14 +195,14 @@ export default function NavClient({
             // Primary mobile entry — keep button styling so it stands out.
             if (l.primary) {
               return (
-                <Link
+                <a
                   key={l.href}
                   href={l.href}
                   className="block mx-4 my-2 bg-amber-500 hover:bg-amber-400 text-gray-950 text-sm font-semibold px-4 py-2 rounded-lg text-center transition-colors"
                   onClick={() => setMobileMenuOpen(false)}
                 >
                   ✨ {l.label}
-                </Link>
+                </a>
               );
             }
 

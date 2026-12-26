@@ -98,7 +98,7 @@ const entries = [
     date: "2026-04-21",
     title: "Pro Subscription & Content Library Launch",
     items: [
-      "Pro Plan: Subscribe for ¥2.99/month to unlock unlimited prompt enhancements and workflow generations (free users get 3 uses per day)",
+      "Historical Pro plan and daily prompt allowance (retired)",
       "Content Library: Added 13+ new resources including tutorials, community discussions, showcase examples, research papers, and tool guides",
       "Navigation: Renamed 'Models' to 'Downloads' for clarity",
       "VRAM Adapter: Added quick download button to jump directly to model downloads",

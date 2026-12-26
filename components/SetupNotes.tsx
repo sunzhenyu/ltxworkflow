@@ -113,7 +113,7 @@ export default function SetupNotes({ model }: { model: ModelVariant }) {
         <Link href={"/workflows?family=" + familyOf(model) + "#workflow"}>
           I2V files & export →
         </Link>
-        <Link href="/workflow-checker">Check JSON →</Link>
+        <a href="/workflow-checker">Check JSON →</a>
         <Link href="/resources/showcase">Audio example plan →</Link>
       </div>
     </section>

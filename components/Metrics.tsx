@@ -2,9 +2,11 @@
 import { useEffect, useState } from "react";
 import { track } from "@/lib/events";
 export default function Metrics() {
+  const [available, setAvailable] = useState(false);
   const [allowed, setAllowed] = useState(false);
   useEffect(() => {
     if (location.hostname !== "ltxworkflow.com") return;
+    queueMicrotask(() => setAvailable(true));
     // Keep existing ad placements on public reading pages only.
     if (/^\/(models|guide|blog)(\/|$)/.test(location.pathname)) {
       const ads = document.createElement("script");
@@ -20,7 +22,7 @@ export default function Metrics() {
     } catch {}
   }, []);
   useEffect(() => {
-    if (!allowed) return;
+    if (!allowed || location.hostname !== "ltxworkflow.com") return;
     const w = window as Window & {
       dataLayer?: unknown[];
       gtag?: (...args: unknown[]) => void;
@@ -61,6 +63,7 @@ export default function Metrics() {
     document.addEventListener("click", click);
     return () => document.removeEventListener("click", click);
   }, [allowed]);
+  if (!available) return null;
   return (
     <div className="text-center p-4 text-xs text-gray-400">
       <button

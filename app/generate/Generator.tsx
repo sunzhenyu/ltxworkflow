@@ -121,19 +121,14 @@ export default function Generator({
   const aspectOptionsForModel = aspectsForModel(model);
   const resolutionOptionsForModel = resolutionsForModel(model);
 
-  // If the user switches to a model that doesn't support the current aspect
-  // (e.g. 1:1 selected then they pick LTX 2.3 Fast), snap back to "auto".
-  useEffect(() => {
-    if (!isAspectSupported(model, aspect)) setAspect("auto");
-  }, [model, aspect]);
-
-  // Same for resolution — e.g. 2160p selected then switching to LTX 2.5 Pro
-  // (caps at 1080p) would otherwise silently submit an unsupported value.
-  useEffect(() => {
-    if (!isResolutionSupported(model, resolution)) {
-      setResolution(resolutionOptionsForModel[0]);
-    }
-  }, [model, resolution, resolutionOptionsForModel]);
+  // Change the model and its quote inputs together so a render never
+  // looks up an unsupported combination.
+  function selectModel(next: ModelKey) {
+    setModel(next);
+    if (!isAspectSupported(next, aspect)) setAspect("auto");
+    if (!isResolutionSupported(next, resolution))
+      setResolution(resolutionsForModel(next)[0]);
+  }
 
   const cost = quotes[quoteKey(model, duration, resolution, aspect)];
 
@@ -146,25 +141,32 @@ export default function Generator({
     prompt.trim().length > 0;
 
   // ── Side effects ────────────────────────────────────────────────────────
-  const refreshHistory = useCallback(async () => {
+  const refreshHistory = useCallback(async (signal?: AbortSignal) => {
     if (!isAuthed) return;
     try {
       const res = await fetch("/api/generations?limit=20", {
+        signal,
         cache: "no-store",
       });
       if (!res.ok) throw Error();
       const data: { items: HistoryItem[] } = await res.json();
+      if (signal?.aborted) return;
       setHistory(data.items ?? []);
       setHistoryError(false);
       setHistoryLoaded(true);
     } catch {
+      if (signal?.aborted) return;
       setHistoryLoaded(true);
       setHistoryError(true);
     }
   }, [isAuthed]);
 
   useEffect(() => {
-    refreshHistory();
+    const controller = new AbortController();
+    queueMicrotask(() => {
+      if (!controller.signal.aborted) void refreshHistory(controller.signal);
+    });
+    return () => controller.abort();
   }, [refreshHistory]);
 
   const refreshBalance = useCallback(
@@ -173,8 +175,8 @@ export default function Generator({
       try {
         const res = await fetch("/api/credits/balance", { cache: "no-store" });
         const data = await res.json();
-        if (res.ok && typeof data.balance === "number")
-          setBalance(data.balance);
+        if (res.ok && typeof data.paidBalance === "number")
+          setBalance(data.paidBalance);
       } catch {
         /* non-fatal */
       }
@@ -403,7 +405,7 @@ export default function Generator({
             <div className="flex items-center justify-between bg-gray-900 border border-gray-800 rounded-xl px-5 py-3 text-sm gap-3">
               <span className="text-gray-300">
                 <span className="text-white font-bold">{balance}</span>{" "}
-                {balance === 1 ? "credit" : "credits"}
+                {balance === 1 ? "paid credit" : "paid credits"}
               </span>
               {!sales && balance < cost && (
                 <span>Insufficient balance · sales closed</span>
@@ -530,7 +532,7 @@ export default function Generator({
             <div className="border-t border-gray-800 pt-4 space-y-4">
               <ModelSelector
                 model={model}
-                setModel={setModel}
+                setModel={selectModel}
                 cost={cost}
                 durationSeconds={duration}
                 resolution={resolution}
@@ -907,7 +909,7 @@ function ModelSelector({
                 {current.badge}
               </span>
             )}
-            {/* All models accept any credits — premium gating removed. */}
+            {/* Only verified paid credits are spendable. */}
           </div>
           <p className="text-xs text-gray-500 mt-0.5 truncate">
             {current.shortDescription}

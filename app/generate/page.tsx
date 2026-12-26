@@ -3,7 +3,8 @@ import type { Metadata } from "next";
 import Nav from "@/components/Nav";
 import Footer from "@/components/Footer";
 import { auth } from "@/auth";
-import { getBalance, hasPurchased } from "@/lib/credits";
+import { getBalance, getPaidBalance } from "@/lib/credits";
+import GoogleOneTap from "./GoogleOneTap";
 import Generator from "./Generator";
 import ServiceNotice from "@/components/ServiceNotice";
 import { online, checkout } from "@/lib/service";
@@ -20,7 +21,7 @@ export default async function GeneratePage() {
 
   let balance: number | null = null;
   const paid =
-    online() && isAuthenticated && (await hasPurchased(session!.user!.email!));
+    online() && session?.user?.email ? await getPaidBalance(session.user.email) : 0;
   if (isAuthenticated) {
     try {
       balance = await getBalance(session!.user!.email!);
@@ -35,6 +36,7 @@ export default async function GeneratePage() {
 
       <h1 className="text-3xl font-bold">LTX image to video · History</h1>
       <ServiceNotice />
+      {process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID && <GoogleOneTap />}
       {!isAuthenticated && (
         <a className="text-violet-300" href="/sign-in?callbackUrl=/generate">
           Sign in for balance and history →
@@ -43,20 +45,23 @@ export default async function GeneratePage() {
       {isAuthenticated && balance === null && (
         <p>Balance unavailable. Refresh or contact support.</p>
       )}
-      {online() && isAuthenticated && !paid && (
+      {online() && isAuthenticated && paid < 6 && (
         <p>
-          Online requests require a paid purchase. Previous credits stay on your
+          Online requests require at least 6 verified paid credits. Previous credits stay on your
           account.{" "}
           <a className="underline" href="/pricing">
             Billing and support
           </a>
         </p>
       )}
+      {online() && balance !== null && paid >= 6 && (
+        <p>Only verified paid credits are available for generation. See billing for the total.</p>
+      )}
       <Generator
         key={session?.user?.id ?? "guest"}
         quotes={browserQuotes()}
-        initialBalance={balance}
-        enabled={online() && (!isAuthenticated || (paid && balance !== null))}
+        initialBalance={paid >= 6 ? paid : balance}
+        enabled={online() && (!isAuthenticated || (paid >= 6 && balance !== null))}
         sales={checkout()}
       />
       <Footer />

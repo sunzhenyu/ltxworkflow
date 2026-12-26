@@ -3,8 +3,7 @@
 // /pricing page and is not granted credits by the webhook (defense in depth).
 //
 // All pricing assumes 1 credit = 1 second of LTX 2.3 Fast at 1080p ≈ $0.04 fal cost.
-// Subscription tiers grant credits on `subscription.created` (initial month) and
-// every `subscription.renewed`. One-time packs grant on `checkout.completed`.
+// Subscription tiers grant once per verified paid period. One-time packs grant on `checkout.completed`.
 
 export type TierType = "subscription" | "one_time";
 

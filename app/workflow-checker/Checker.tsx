@@ -64,6 +64,8 @@ export default function Checker() {
         />
       </label>
       <textarea
+        spellCheck={false}
+        autoComplete="off"
         ref={list}
         maxLength={100000}
         className="w-full bg-gray-950 p-3 rounded-lg"

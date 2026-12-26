@@ -33,9 +33,10 @@ const env = {
   CREEM_API_KEY: "stale",
   CREEM_WEBHOOK_SECRET: "mock",
   NEXT_PUBLIC_CREEM_PACK_S_ID: "pack",
+  NEXT_PUBLIC_CREEM_STARTER_ID: "sub",
 };
-const service = load("lib/service.ts");
 const pricing = load("lib/pricing.ts");
+const service = load("lib/service.ts", {"./pricing": pricing});
 const cost = load("lib/credit-cost.ts", {
   "server-only": {},
   "./generation-options": load("lib/generation-options.ts"),
@@ -70,6 +71,7 @@ test("paused routes short circuit before auth, body, storage, credit, checkout a
     "@/lib/fal": { submitI2V: forbidden },
   };
   for (const name of [
+    "usage/check",
     "generate",
     "upload",
     "suggest-prompts",
@@ -98,7 +100,7 @@ test("paid access never follows merely from a legacy balance", async () => {
         (
           await route(name, {
             ...base,
-            "@/lib/credits": { ...cost, hasPurchased: async () => false },
+            "@/lib/credits": { ...cost, getPaidBalance: async () => 0 },
           }).POST({})
         ).status,
         402,
@@ -183,6 +185,7 @@ test("paused checkout still honors signed paid callbacks", async () => {
     eventType: "checkout.completed",
     object: {
       id: "order",
+      order: {status:"paid", amount:499},
       product_id: "pack",
       metadata: { user_email: "test@example.invalid" },
     },
@@ -248,7 +251,26 @@ for (const family of ["2.3", "2.5"])
         ).widgets_values[0],
         5,
       );
+      const outer = configured.nodes.find(n => n.type === sub.id);
+      const image = configured.nodes.find(n => n.type === "LoadImage");
+      assert.equal(image.widgets_values[0], "red-cup.png");
+      if (family === "2.3") {
+        assert.equal(image.widgets_values_named.image, "red-cup.png");
+        assert.deepEqual(Object.values(outer.widgets_values_named), values);
+        for (const n of sub.nodes.filter(n => ["Prompt","Duration","Frame Rate","Boolean (Enable Prompt Enhance)"].includes(n.title) || n.type === "RandomNoise"))
+          assert.deepEqual(Object.values(n.widgets_values_named), n.widgets_values);
+      }
+      const ids = new Set([sub.inputNode.id, sub.outputNode.id, ...sub.nodes.map(n => n.id)]);
+      for (const link of sub.links) assert.ok(ids.has(link.origin_id) && ids.has(link.target_id));
+      for (const [, from,, to] of configured.links)
+        assert.ok([from, to].every(id => configured.nodes.some(n => n.id === id)));
       const report = graph.inspectGraph(configured);
+      assert.deepEqual(report.files.map(f => f.name).sort(), values.slice(7).sort());
+      assert.ok(report.files.every(f => f.listed === null && f.dir !== "verify loader"));
+      const models = sub.nodes.flatMap(n => n.properties.models ?? []);
+      for (const f of report.files)
+        assert.ok(models.some(m => m.name === f.name && m.directory === f.dir), f.name);
+      assert.ok(!JSON.stringify(report).includes("test motion"));
       assert.ok(
         report.files.some(
           (f) =>
@@ -338,4 +360,119 @@ test("aggregate conversion events are opt-in, de-duplicated and omit local keys"
     for (const name of ["location", "localStorage", "window"])
       delete globalThis[name];
   }
+});
+
+test("sales alone, credentials alone and missing inference key cannot open either service", async () => {
+  const before = { ...env };
+  try {
+    for (const [online, sales, key] of [
+      ["", "", "old"], ["", "enabled", "old"], ["enabled", "", ""], ["enabled", "enabled", ""],
+    ]) {
+      Object.assign(env, { LTX_PAID_ONLINE: online, LTX_NEW_SALES: sales, FAL_KEY: key });
+      assert.equal(service.online(), false);
+      assert.equal(service.checkout(), false);
+      for (const name of ["generate", "upload", "checkout", "usage/check", "enhance-prompt", "suggest-prompts"]) {
+        const r = route(name, base);
+        assert.equal((await (r.POST ?? r.GET)({})).status, 503);
+      }
+    }
+  } finally {
+    delete env.LTX_NEW_SALES;
+    delete env.LTX_PAID_ONLINE;
+    Object.assign(env, before);
+  }
+});
+
+function ledger(client) {
+  return load("lib/credits.ts", {
+    ...db(client), "server-only": {}, "./credits-constants": { WELCOME_CREDITS: 0 }, "./credit-cost": cost,
+  });
+}
+
+test("verified credit alone funds the full quote, including concurrent depletion", async () => {
+  env.LTX_PAID_ONLINE = "enabled";
+  try {
+    for (const [scenario, balance, paid, hold, expected] of [
+      ["legacy", 99, undefined, undefined, 402], ["never paid", 15, 0, false, 402],
+      ["spent paid portion", 15, 0, false, 402], ["gift stacking", 20, 5, false, 402],
+      ["reversal", 40, 12, true, 402], ["unmatched refund", 30, 0, false, 402],
+      ["depleted while submitting", 21, 6, false, 402], ["verified refund", 21, 6, false, 200],
+      ["paid", 27, 12, false, 200],
+    ]) {
+      let calls = 0, id;
+      const client = {
+        from() { return this; }, select() { return this; }, eq() { return this; },
+        in() { return {count:0}; }, update() { return this; },
+        maybeSingle() { return { data: { balance, paid_balance: paid, billing_hold: hold } }; },
+        insert(row) { assert.equal(row.id, id); return this; }, single() { return {data:{id}}; },
+        rpc(name, args) {
+          assert.equal(name, "apply_paid_credit");
+          assert.equal(args.p_amount, 6);
+          assert.equal(args.p_reason, "spend");
+          id = args.p_ref_id;
+          assert.ok(id);
+          return { data: scenario === "depleted while submitting" ? -1 : paid - 6 };
+        },
+      };
+      const mocks = { ...base, ...db(client), "@/lib/credits": ledger(client),
+        "@/lib/fal": { submitI2V: () => { calls++; return {requestId:"mock"}; } } };
+      const response = await route("generate", mocks).POST({json:async () => ({
+        mode:"i2v", model:cost.MODELS[0].key, prompt:"test", image_url:"http://localhost/mock", duration_seconds:6,
+      })});
+      assert.equal(response.status, expected, scenario);
+      assert.equal(calls, expected === 200 ? 1 : 0);
+      if (expected === 200) assert.equal((await response.json()).balanceAfter, paid - 6);
+      if (!id) assert.equal((await route("upload", mocks).POST({})).status, 402);
+    }
+  } finally { delete env.LTX_PAID_ONLINE; }
+});
+
+test("failed grants retry, lost replies and duplicate paid periods credit once", async () => {
+  let fail = true, lost = false, balance = 0, hold = false;
+  const rows = new Map();
+  const client = {
+    from(table) {
+      let ref;
+      return {
+        select() { return this; }, update() { return this; },
+        upsert(row) { if (row.billing_hold) hold = true; return this; },
+        throwOnError() {}, in(_, refs) { return {data:refs.map(k=>rows.get(k)).filter(Boolean)}; },
+        eq(key,value) { if (key === "ref_id") ref = value; return this; },
+        maybeSingle() { return {data:table === "user_credits" ? {balance} : rows.get(ref)}; },
+      };
+    },
+    rpc(name, {p_user_id, p_ref_id, p_amount}) {
+      assert.equal(name,"apply_paid_credit");
+      if (fail || rows.has(p_ref_id)) return {error:"synthetic failure"};
+      rows.set(p_ref_id,{user_id:p_user_id,ref_id:p_ref_id,delta:p_amount});
+      balance += p_amount;
+      return lost ? {error:"reply lost"} : {data:balance};
+    },
+  };
+  const handler = route("webhooks/creem", {...base, ...db(client), "@/lib/credits":ledger(client)});
+  async function deliver(eventType, fields = {}) {
+    const body = JSON.stringify({ eventType, object: {id:"sub_test",product_id:"sub",
+      current_period_start:"2026-01-01T00:00:00Z",metadata:{user_email:"test@example.invalid"}, ...fields} });
+    const sig = createHmac("sha256","mock").update(body).digest("hex");
+    return (await handler.POST(new Request("http://localhost",{method:"POST",headers:{"creem-signature":sig},body}))).status;
+  }
+  const order = {id:"one",product_id:"pack",order:{status:"paid",amount:499}};
+  assert.equal(await deliver("checkout.completed",{...order,order:{status:"pending"}}),500);
+  assert.equal(await deliver("checkout.completed",order),500);
+  assert.equal(balance,0);
+  fail = false;
+  for (let i=0;i<2;i++) assert.equal(await deliver("checkout.completed",order),200);
+  assert.equal(balance,60);
+  for (const type of ["subscription.created","subscription.active"]) assert.equal(await deliver(type),200);
+  assert.equal(balance,60);
+  lost = true;
+  assert.equal(await deliver("subscription.paid",{amount:0}),500);
+  assert.equal(await deliver("subscription.paid"),200);
+  assert.equal(await deliver("subscription.renewed",{amount:999,current_period_start:"2026-01-01T00:00:00.000Z"}),200);
+  assert.equal(balance,210);
+  assert.equal(rows.size,2);
+  assert.equal(await deliver("subscription.paid",{current_period_start:null}),500);
+  assert.equal(await deliver("refund.created"),200);
+  assert.ok(hold);
+  assert.equal(balance,210);
 });

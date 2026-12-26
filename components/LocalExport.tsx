@@ -111,6 +111,7 @@ export default function LocalExport({
         Motion prompt
         <textarea
           className="block mt-2 p-3 w-full bg-gray-950 rounded-lg text-sm"
+          spellCheck={false}
           rows={3}
           maxLength={1000}
           value={prompt}

@@ -54,17 +54,7 @@ export function deriveModelFile(config: WorkflowConfig): string {
   const needsDev = config.priority === "quality" || config.useHDR
     || config.controlMode === "v2v-composition" || config.controlMode === "motion-track";
 
-  if (config.vram === "16gb") {
-    return needsDev
-      ? "ltx-2.3-22b-dev_transformer_only_fp8_scaled.safetensors"
-      : "ltx-2.3-22b-distilled-1.1_transformer_only_fp8_scaled.safetensors";
-  }
-  if (config.vram === "24gb") {
-    return needsDev
-      ? "ltx-2.3-22b-dev-fp8.safetensors"
-      : "ltx-2.3-22b-distilled-1.1_transformer_only_fp8_scaled.safetensors";
-  }
-  // 32gb — use fp8 distilled (29.5GB, fits resident) rather than bf16 (46GB, needs offloading)
+  // These original graphs use full checkpoint loaders at every VRAM tier.
   return needsDev
     ? "ltx-2.3-22b-dev-fp8.safetensors"
     : "ltx-2.3-22b-distilled-fp8.safetensors";
@@ -181,12 +171,12 @@ export function recommendWorkflow(config: WorkflowConfig): WorkflowRecommendatio
     if (config.vram === "16gb") {
       warnings.push("HDR uses dev FP8 (29 GB) — does not fit 16 GB VRAM. Upgrade to 24 GB.");
     }
-    warnings.push("Run with OPENCV_IO_ENABLE_OPENEXR=1 in your shell, otherwise EXR save fails");
+    warnings.push("The original uses SaveVideo. Add a compatible writer for EXR output.");
     warnings.push("Input must be a video file — use LoadVideo node (not LoadImage)");
     return {
       workflowName: "ICLoRA HDR Distilled",
       workflowFile: "LTX-2.3_ICLoRA_HDR_Distilled.json",
-      reason: "Dev base + HDR IC-LoRA + distilled LoRA. Outputs linear HDR (EXR). 8-step manual sigma schedule at CFG=1.",
+      reason: "Dev base + HDR IC-LoRA + distilled LoRA. Verify HDR output settings. 8-step manual sigma schedule at CFG=1.",
       requiredFiles: [
         "ltx-2.3-22b-dev-fp8.safetensors",
         gemmaFile,
@@ -222,7 +212,7 @@ export function recommendWorkflow(config: WorkflowConfig): WorkflowRecommendatio
       reason: "Two-stage pipeline: generate at lower resolution, then upscale 2× in latent space. Best quality-to-time ratio for high-res output.",
       requiredFiles: [
         modelFile,
-        "taeltx2_3.safetensors",
+        "ltx-2.3-22b-distilled-lora-384-1.1.safetensors",
         ...(audioVAE ? [audioVAE] : []),
         gemmaFile,
         "ltx-2.3-spatial-upscaler-x2-1.1.safetensors",
@@ -262,7 +252,6 @@ export function recommendWorkflow(config: WorkflowConfig): WorkflowRecommendatio
       : "Standard T2V workflow. Generates video + synchronized audio in one pass.",
     requiredFiles: [
       modelFile,
-      "taeltx2_3.safetensors",
       ...(audioVAE ? [audioVAE] : []),
       gemmaFile,
       "ltx-2.3-22b-distilled-lora-384-1.1.safetensors",
