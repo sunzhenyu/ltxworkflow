@@ -29,6 +29,7 @@ function load(file, mocks = {}) {
   return out;
 }
 const env = {
+  LTX_VERIFIED_LEDGER: "enabled",
   FAL_KEY: "stale",
   CREEM_API_KEY: "stale",
   CREEM_WEBHOOK_SECRET: "mock",
@@ -208,6 +209,17 @@ test("paused checkout still honors signed paid callbacks", async () => {
       }),
     );
   assert.equal((await send("bad")).status, 401);
+  delete env.LTX_VERIFIED_LEDGER;
+  try {
+    env.LTX_PAID_ONLINE = env.LTX_NEW_SALES = "enabled";
+    assert.equal(service.online(), false);
+    assert.equal(service.checkout(), false);
+    assert.equal((await send(createHmac("sha256", "mock").update(body).digest("hex"))).status, 503);
+  } finally {
+    delete env.LTX_PAID_ONLINE;
+    delete env.LTX_NEW_SALES;
+    env.LTX_VERIFIED_LEDGER = "enabled";
+  }
   assert.equal(grant, undefined);
   assert.equal(
     (await send(createHmac("sha256", "mock").update(body).digest("hex")))

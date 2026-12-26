@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { auth } from "@/auth";
+import { ledgerReady } from "@/lib/service";
 import { getResultByUrl, getStatusByUrl } from "@/lib/fal";
 
 const supabase = createClient(
@@ -58,7 +59,7 @@ export async function GET(
   }
 
   // Terminal state — return as-is.
-  if (gen.status === "completed" || gen.status === "failed") {
+  if (!ledgerReady() || gen.status === "completed" || gen.status === "failed") {
     return NextResponse.json(serialize(gen));
   }
 

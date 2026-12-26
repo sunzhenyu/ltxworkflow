@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { createClient } from "@supabase/supabase-js";
 import { grantPurchaseCreditsIdempotent } from "@/lib/credits";
 import { findTierByProductId } from "@/lib/pricing";
+import { ledgerReady } from "@/lib/service";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -52,6 +53,12 @@ export async function POST(request: NextRequest) {
 
     console.log("[creem webhook] received eventType:", eventType);
 
+    // Never acknowledge a financial event before it can be settled safely.
+    if (!ledgerReady() && /^(checkout|subscription|refund|dispute|payment)\./.test(eventType)) {
+      return NextResponse.json({ error: "Settlement unavailable" }, {
+        status: 503, headers: { "Retry-After": "3600", "Cache-Control": "no-store" },
+      });
+    }
     switch (eventType) {
       // ── One-time payment OR subscription purchase ──────────────────────────
       case "checkout.completed": {

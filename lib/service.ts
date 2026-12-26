@@ -1,7 +1,11 @@
 import { PRICING_TIERS } from "./pricing";
+// Enable only after the verified ledger RPC and settlement trigger are installed.
+export function ledgerReady() {
+  return process.env.LTX_VERIFIED_LEDGER === "enabled";
+}
 // Read on each request. Credentials alone never enable a purchase or job.
 export function online() {
-  return process.env.LTX_PAID_ONLINE === "enabled" && !!process.env.FAL_KEY;
+  return ledgerReady() && process.env.LTX_PAID_ONLINE === "enabled" && !!process.env.FAL_KEY;
 }
 export function checkout() {
   return (

@@ -2,7 +2,9 @@
 
 ## Paused release prerequisites
 
-**The complete paused build requires the ledger migrations.** The two flags alone gate new requests without querying the ledger. They do not stop paid webhooks, billing holds, history polling or failed-job settlement. A missing trigger could mark a job failed without returning credit. Keep inference and checkout closed throughout cutover. No supplier renewal or historical paid-balance backfill is needed to operate in paused mode.
+**Read-only pause on an unmigrated database.** Leave LTX_VERIFIED_LEDGER, LTX_PAID_ONLINE and LTX_NEW_SALES unset. History reads return stored results without polling or settlement. The balance endpoint returns the existing total and zero spendable credits. Signed financial callbacks return 503 before writes. Monitor failed deliveries and retain them for reconciliation before resuming. Provider retries are finite. Roll back only to another read-only build or revert the faulty change while retaining these guards.
+
+**Settlement and paid recovery.** The following database cutover is required before setting LTX_VERIFIED_LEDGER=enabled. This flag restores settlement independently of new sales and inference. Test signed events and retries in isolation before enabling it.
 
 - Keep LTX_PAID_ONLINE and LTX_NEW_SALES unset. A stale provider key cannot open either service. Inspect active production, preview, cached and older deployment URLs, including legacy checkout links. Expire old app builds that can still accept requests.
 - **The app cannot stop provider renewals or invalidate already issued payment URLs.** A billing owner must review live subscriptions, upcoming renewals, trials, retries, open checkout sessions, payment links and outstanding disputes in Creem. Reconcile these with the ledger, including any users whose purchase was recorded under another address or an old product. Decide how to handle unfulfilled periods and notify affected customers before another charge. Obtain authorization for any outside billing change. Test the receipt management link and support mailbox.
