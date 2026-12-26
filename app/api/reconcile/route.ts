@@ -1,11 +1,14 @@
+import { pancake } from "@/lib/waffo";
 import { billingReady, paused } from "@/lib/service";
 import { db, store } from "@/lib/creem";
 import { reconcile } from "@/lib/jobs";
 
 export async function POST(req: Request) {
+  const useW = new URL(req.url).searchParams.get("wallet") === "waffo";
+  const c = useW ? pancake() : null;
   const key = process.env.LTX_SWEEP_SECRET;
   if (
-    !billingReady() ||
+    (useW ? c?.mode !== "prod" : !billingReady()) ||
     !key ||
     key.length < 32 ||
     req.headers.get("authorization") !== "Bearer " + key
@@ -14,7 +17,7 @@ export async function POST(req: Request) {
   const { data, error } = await db
     .from("generations")
     .select("*")
-    .eq("wallet_store", store)
+    .eq(useW ? "waffo_store" : "wallet_store", useW ? c?.store : store)
     .in("phase", ["queued", "reversing", "debiting", "screening", "submitting"])
     .order("id")
     .gt(

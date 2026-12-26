@@ -77,12 +77,19 @@ export default function TermsPage() {
                 <a className="underline" href="/pricing">
                   availability and billing
                 </a>
-                . When available, Creem handles payment and delivers generation
-                credits. Monthly subscriptions renew automatically until
-                canceled. Cancel before renewal through the customer portal or
-                the link in your receipt. Unused monthly credits carry over and
-                packs do not expire. Local legacy balances are preserved
-                separately.
+                . Waffo Pancake packs use a separate wallet. A verified payment
+                adds credits. A generation debits that wallet after screening.
+                Confirmed failure or blocked output returns the debit. A
+                confirmed full refund removes only unused credits from that
+                purchase. Partial refunds, uncertain amounts and open
+                chargebacks reserve that order’s remaining credits for review.
+                Other purchases remain available. A withdrawn or won chargeback
+                releases that reservation unless another issue remains. When
+                selected, Creem handles payment and delivers generation credits.
+                Monthly subscriptions renew automatically until canceled. Cancel
+                before renewal through the customer portal or the link in your
+                receipt. Unused monthly credits carry over and packs do not
+                expire. Local legacy balances are preserved separately.
               </p>
               <p>
                 During a restricted advance sale, a pack adds credits only.
@@ -94,9 +101,9 @@ export default function TermsPage() {
                 Confirmed generation failures are handled by reversing the
                 associated debit. For a payment refund, contact support with the
                 order reference and reason. We review delivery and usage with
-                Creem and communicate the decision. Cancellation stops future
-                renewals and does not automatically refund past payments.
-                Applicable statutory rights remain unaffected.
+                the payment provider and communicate the decision. Cancellation
+                stops future renewals and does not automatically refund past
+                payments. Applicable statutory rights remain unaffected.
               </p>
             </section>
             <section>

@@ -32,7 +32,6 @@ export async function GET(req: NextRequest) {
     .limit(limit);
 
   if (error) {
-
     return NextResponse.json(
       { error: "Failed to load history", items: [] },
       { status: 500 },
@@ -42,8 +41,9 @@ export async function GET(req: NextRequest) {
   const items = (data ?? [])
     .filter(
       (row) =>
-        !row.wallet_owner ||
-        (session.user?.billingVerified && session.user.id === row.wallet_owner),
+        !(row.waffo_owner || row.wallet_owner) ||
+        (session.user?.billingVerified &&
+          session.user.id === (row.waffo_owner || row.wallet_owner)),
     )
     .map((row) => ({
       id: row.id,

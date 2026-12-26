@@ -1,19 +1,30 @@
+import { waffoOnline, waffoWallet } from "@/lib/waffo";
 import { reviewAllowed, online, paused } from "@/lib/service";
 import { available, principal, site } from "@/lib/creem";
 import { reviewed } from "@/lib/stills";
 import { auth } from "@/auth";
 
 export async function POST(req: Request) {
-  if (!online()) return paused();
+  const wallet = req?.url ? new URL(req.url).searchParams.get("wallet") : null;
+  const useW = wallet === "waffo";
+  if (
+    (wallet !== null && !["creem", "waffo"].includes(wallet)) ||
+    (!useW && !online())
+  )
+    return paused();
   if (req.headers.get("origin") !== site)
     return new Response(null, { status: 403 });
   const session = await auth();
   const user = principal(session);
   if (!user)
     return Response.json({ error: "Verified login required" }, { status: 401 });
-  if (!reviewAllowed(user.id)) return paused();
+  if (useW ? !waffoOnline(user.id) : !reviewAllowed(user.id)) return paused();
   try {
-    if ((await available(session)) < 6)
+    if (
+      (useW
+        ? ((await waffoWallet(user.id))?.available ?? 0)
+        : await available(session)) < 6
+    )
       return Response.json({ error: "Insufficient credits" }, { status: 402 });
     const file = (await req.formData()).get("file");
     if (

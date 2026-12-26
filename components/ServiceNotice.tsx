@@ -1,3 +1,4 @@
+import { waffoOnline, packsFor, pancake } from "@/lib/waffo";
 import Link from "next/link";
 import { auth } from "@/auth";
 import { principal } from "@/lib/creem";
@@ -12,9 +13,13 @@ export default async function ServiceNotice({
 }) {
   if (enabled === undefined || sales === undefined) {
     const owner =
-      online() || checkout() ? principal(await auth())?.id : undefined;
-    enabled = online() && reviewAllowed(owner);
-    sales = checkout() && reviewAllowed(owner);
+      online() || checkout() || pancake()
+        ? principal(await auth())?.id
+        : undefined;
+    enabled = (online() && reviewAllowed(owner)) || waffoOnline(owner);
+    sales =
+      (checkout() && reviewAllowed(owner)) ||
+      (await packsFor(owner).catch(() => [])).length > 0;
   }
   return (
     <aside className="rounded-2xl border border-violet-900 bg-violet-950/30 p-5 space-y-3 text-sm text-gray-300">

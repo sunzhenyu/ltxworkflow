@@ -16,6 +16,7 @@
     "@supabase/ssr": "^0.10.2",
     "@supabase/supabase-js": "^2.102.1",
     "@types/bcryptjs": "^2.4.6",
+    "@waffo/pancake-ts": "0.30.0",
     "bcryptjs": "^3.0.3",
     "google-auth-library": "^10.6.2",
     "highlight.js": "^11.11.1",

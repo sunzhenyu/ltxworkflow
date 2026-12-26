@@ -71,6 +71,7 @@ type HistoryItem = {
 };
 
 export default function Generator({
+  wallet,
   allowedModels,
   quotes,
   initialBalance,
@@ -78,6 +79,7 @@ export default function Generator({
   showAttempt,
   sales,
 }: {
+  wallet: "waffo" | "creem";
   quotes: Quotes;
   allowedModels: ModelKey[];
   initialBalance: number | null;
@@ -185,13 +187,14 @@ export default function Generator({
       try {
         const res = await fetch("/api/credits/balance", { cache: "no-store" });
         const data = await res.json();
-        if (res.ok && typeof data.paidBalance === "number")
-          setBalance(data.paidBalance);
+        const value =
+          wallet === "waffo" ? data.waffo?.available : data.paidBalance;
+        if (res.ok && typeof value === "number") setBalance(value);
       } catch {
         /* non-fatal */
       }
     },
-    [isAuthed],
+    [isAuthed, wallet],
   );
 
   // Only save during checkout in this tab. Do not store image URLs or upload again.
@@ -328,7 +331,10 @@ export default function Generator({
     try {
       const fd = new FormData();
       fd.append("file", file);
-      const res = await fetch("/api/upload", { method: "POST", body: fd });
+      const res = await fetch("/api/upload?wallet=" + wallet, {
+        method: "POST",
+        body: fd,
+      });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Upload failed");
       setImageUrl(data.url);
@@ -360,7 +366,7 @@ export default function Generator({
       pendingKey.current ??=
         sessionStorage.getItem(storageKey) || crypto.randomUUID();
       sessionStorage.setItem(storageKey, pendingKey.current);
-      const res = await fetch("/api/generate", {
+      const res = await fetch("/api/generate?wallet=" + wallet, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

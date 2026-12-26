@@ -1,3 +1,4 @@
+import { waffoOnline } from "@/lib/waffo";
 import { reviewAllowed, online, paused, reviewedModel } from "@/lib/service";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
@@ -23,13 +24,19 @@ const VALID_MODEL_KEYS = new Set<string>(MODELS.map((m) => m.key));
 const MAX_PROMPT_CHARS = 1000;
 
 export async function POST(req: NextRequest) {
-  if (!online()) return paused();
+  const wallet = req?.url ? new URL(req.url).searchParams.get("wallet") : null;
+  const useW = wallet === "waffo";
+  if (
+    (wallet !== null && !["creem", "waffo"].includes(wallet)) ||
+    (!useW && !online())
+  )
+    return paused();
   if (req.headers.get("origin") !== site)
     return new Response(null, { status: 403 });
   const user = principal(await auth());
   if (!user)
     return Response.json({ error: "Verified login required" }, { status: 401 });
-  if (!reviewAllowed(user.id)) return paused();
+  if (useW ? !waffoOnline(user.id) : !reviewAllowed(user.id)) return paused();
   const id = req.headers.get("idempotency-key");
   if (
     !id ||
@@ -149,7 +156,7 @@ export async function POST(req: NextRequest) {
   try {
     if (!(await reviewed(imageUrl)))
       return Response.json({ error: "Unapproved image" }, { status: 403 });
-    const row = await binding(user);
+    const row = useW ? { account: "waffo" } : await binding(user);
     if (!row)
       return Response.json(
         { error: "Generation wallet required" },
@@ -170,6 +177,7 @@ export async function POST(req: NextRequest) {
         generateAudio,
       },
       cost,
+      useW,
     );
   } catch {
     return paused();

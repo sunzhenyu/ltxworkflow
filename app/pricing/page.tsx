@@ -1,3 +1,4 @@
+import { pancake, packsFor, waffoOnline } from "@/lib/waffo";
 import Nav from "@/components/Nav";
 import Footer from "@/components/Footer";
 import ServiceNotice from "@/components/ServiceNotice";
@@ -9,7 +10,6 @@ import {
   reviewAllowed,
   online,
   billingReady,
-  checkout,
   reviewedModel,
 } from "@/lib/service";
 import { PRICING_TIERS } from "@/lib/pricing";
@@ -22,15 +22,16 @@ export const metadata = {
     "Review your credit balance, rollover policy and subscription options.",
 };
 export default async function Pricing() {
-  const owner =
-    online() || checkout() ? principal(await auth())?.id : undefined;
-  const enabled = online() && reviewAllowed(owner);
+  const owner = principal(await auth())?.id;
+  const waffo = await packsFor(owner).catch(() => []);
+  const mode = pancake()?.mode;
+  const enabled = (online() && reviewAllowed(owner)) || waffoOnline(owner);
   const packs = (
     await Promise.all(
       PRICING_TIERS.map(async (t) => ((await offered(t, owner)) ? t : null)),
     )
   ).filter((t) => t !== null);
-  const sales = packs.length > 0;
+  const sales = packs.length > 0 || waffo.length > 0;
   return (
     <>
       <header className="mx-auto max-w-6xl px-4 pt-8">
@@ -95,6 +96,34 @@ export default async function Pricing() {
             </span>
           </div>
         ))}
+        {waffo.length > 0 && (
+          <section className="space-y-3">
+            <h2 className="font-bold">
+              Waffo Pancake ·{" "}
+              {mode === "test"
+                ? "Test only · simulated credits cannot be spent"
+                : "One-time checkout"}
+            </h2>
+            <p>
+              Separate wallets. Credits cannot be combined. Waffo requests
+              require pre-approved images, Prompt Sift and human output review.
+              Taxes may apply.{" "}
+              <a className="underline" href="/privacy">
+                Privacy
+              </a>
+            </p>
+            {waffo.map((t) => (
+              <form key={t.id} action="/api/checkout/waffo" method="post">
+                <input type="hidden" name="tier" value={t.id} />
+                <input type="hidden" name="mode" value={mode} />
+                <input type="hidden" name="ref" value={crypto.randomUUID()} />
+                <button className="rounded-xl bg-violet-800 p-4 w-full text-left">
+                  Continue with Waffo · {t.credits} credits · ${t.priceUsd} once
+                </button>
+              </form>
+            ))}
+          </section>
+        )}
         {packs.map((t) => (
           <a
             className="block rounded-xl bg-violet-800 p-4"
@@ -103,7 +132,8 @@ export default async function Pricing() {
               "/checkout?productId=" + encodeURIComponent(t.creemProductId!)
             }
           >
-            Review {t.name} · {t.credits} credits · ${t.priceUsd} one time
+            Creem · Review {t.name} · {t.credits} credits · ${t.priceUsd} one
+            time
           </a>
         ))}
         <Footer localOnly />

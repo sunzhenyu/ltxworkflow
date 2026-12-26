@@ -15,21 +15,28 @@ export default function Policy() {
         <p>
           These rules apply to prompts, uploads, templates, generation, sharing
           and attempts to use the service. Use only material you have permission
-          to use.
+          to use. Do not upload photos or voice recordings of other people
+          without their consent.
         </p>
         <ul className="list-disc pl-6 space-y-3">
           <li>
             No pornography, nudity, explicit, sexually suggestive or other NSFW
-            content. No content depicting or exploiting minors, including
-            synthetic depictions.
+            content.
+          </li>
+          <li>
+            No child sexual abuse material or content depicting or exploiting
+            minors, including synthetic depictions.
           </li>
           <li>
             No face swaps, face manipulation, deepfakes, impersonation,
             nonconsensual imagery or deceptive representations of real people.
           </li>
+          <li>No violence or gore.</li>
+          <li>No hate speech or harassment.</li>
+          <li>No copyright or trademark infringement.</li>
           <li>
-            No graphic violence, hate, harassment, fraud, illegal activity,
-            privacy violations or infringement of others’ rights.
+            No fraud, illegal activity, privacy violations or infringement of
+            others’ rights.
           </li>
           <li>
             Do not evade safeguards, disguise prompts or automate attempts to
@@ -37,8 +44,10 @@ export default function Policy() {
           </li>
         </ul>
         <p>
-          We may block requests, restrict accounts and investigate abuse. Report
-          violations or appeal a block at{" "}
+          When Waffo production sales or generation is enabled, all jobs require
+          a pre-approved image, automated text screening with Prompt Sift and
+          human review before release. We investigate reports and may remove
+          content or suspend accounts. Report violations or appeal a block at{" "}
           <a className="underline" href="/contact">
             support
           </a>{" "}

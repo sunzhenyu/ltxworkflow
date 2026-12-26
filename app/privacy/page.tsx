@@ -88,21 +88,32 @@ export default function PrivacyPage() {
                   pages.
                 </li>
                 <li>
+                  For Waffo Pancake purchases we share your email, pack and
+                  order reference with Waffo. We keep payment references and
+                  credit records for delivery, disputes and refunds. Waffo
+                  Prompt Sift screens all generation prompts, including those
+                  funded by Creem, when Waffo production sales or generation is
+                  enabled. We record the verdict and request ID, and authorized
+                  reviewers inspect the output and record their decision before
+                  delivery.
+                </li>
+                <li>
                   When billing is available, Creem processes checkout, payments,
                   subscriptions and wallet records using your email and account
                   identifier. We store checkout references, the pack price and
                   amount, any delayed-use acknowledgment, and delivery
                   references to check purchases and handle support. Enter
-                  payment details directly with Creem.
+                  payment details directly with your selected payment provider.
                 </li>
                 <li>
                   When online generation is available, our server checks the
-                  submitted image against approved file hashes. Creem screens
-                  the actual text prompt with account and job identifiers. This
-                  text review cannot check the image. We send the reviewed
-                  still, prompt and settings to fal.ai for video processing and
-                  provider safety checks after authorization. Filters can miss
-                  harmful material. Do not upload sensitive information.
+                  submitted image against approved file hashes. For Creem-funded
+                  jobs, Creem screens the actual text prompt with account and
+                  job identifiers. This text review cannot check the image. We
+                  send the reviewed still, prompt and settings to fal.ai for
+                  video processing and provider safety checks after
+                  authorization. Filters can miss harmful material. Do not
+                  upload sensitive information.
                 </li>
                 <li>
                   Supabase stores account and wallet links, generation history

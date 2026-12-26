@@ -9,18 +9,20 @@ export const metadata = {
 export default async function Success({
   searchParams,
 }: {
-  searchParams: Promise<{ request?: string }>;
+  searchParams: Promise<{ request?: string; waffo?: string }>;
 }) {
-  const { request } = await searchParams;
+  const { request, waffo } = await searchParams;
   return (
     <main className="p-6 max-w-3xl mx-auto space-y-6">
       <h1 className="text-2xl font-bold">Check payment and delivery</h1>
-      {typeof request === "string" && request ? (
+      {typeof waffo === "string" && waffo ? (
+        <Orders request={waffo} waffo />
+      ) : typeof request === "string" && request ? (
         <Orders request={request} />
       ) : (
         <p>
-          We couldn’t verify this payment from the return link. Check your Creem
-          receipt and{" "}
+          We couldn’t verify this payment from the return link. Check your
+          payment receipt and{" "}
           <a className="underline" href="/pricing#orders">
             recent orders
           </a>

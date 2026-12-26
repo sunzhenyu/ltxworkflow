@@ -56,7 +56,13 @@ const auth = {
   "@/auth": { auth: async () => ({ user: { email: "test@example.invalid" } }) },
 };
 const contract = load("lib/creem-contract.ts");
+const noWaffo = {
+  pancake: () => null,
+  waffoOnline: () => false,
+  waffoWallet: async () => null,
+};
 const base = {
+  "@/lib/waffo": noWaffo,
   "@/lib/creem-contract": contract,
   ...auth,
   ...db({}),
@@ -88,6 +94,7 @@ test("paused routes short circuit before auth, body, storage, credit, checkout a
     "suggest-prompts",
     "enhance-prompt",
     "checkout",
+    "checkout/waffo",
     "test-creem",
     "test-creem-api",
   ]) {
@@ -371,7 +378,7 @@ test("sales alone, credentials alone and missing inference key cannot open eithe
 });
 
 // Synthetic PostgREST boundary. SQL locking and role checks run separately in ledger_pg.py.
-function fixture(scenario = "ok") {
+function fixture(scenario = "ok", safety = noWaffo) {
   const cfg = {
     CREEM_WALLET_V1: "enabled",
     CREEM_WEBHOOK_SECRET: "secret",
@@ -685,6 +692,7 @@ function fixture(scenario = "ok") {
   const stills = libModule("stills", { "./creem": creem });
   const fal = libModule("fal", { "./credit-cost": cost, "./service": svc });
   const jobs = libModule("jobs", {
+    "./waffo": safety,
     "./service": svc,
     "./creem": creem,
     "./stills": stills,
@@ -1289,5 +1297,650 @@ test("sales require active generation and delivery requires a matching signed gr
         f.matching("/debit").length,
       0,
     );
+  }
+});
+
+test("without Pancake configuration the old schema needs no Waffo tables", async () => {
+  const w = load("lib/waffo.ts", {
+    "node:crypto": resolve("node:crypto"),
+    "server-only": {},
+    "./pricing": pricing,
+    "./creem": { ...contract, db: { from: () => assert.fail("Waffo table access") } },
+    "@waffo/pancake-ts": resolve("@waffo/pancake-ts"),
+  });
+  assert.deepEqual(await w.packsFor("existing"), []);
+  assert.deepEqual(await w.waffoOrders("existing"), []);
+  assert.equal(await w.waffoWallet("existing"), null);
+  assert.equal(w.waffoOnline("existing"), false);
+  const webhook = route("webhooks/waffo/[mode]", { "@/lib/waffo": w });
+  for (const mode of ["prod", "test"]) {
+    const result = await webhook.POST({}, { params: Promise.resolve({ mode }) });
+    assert.equal(result.status, 404);
+  }
+});
+
+test("Pancake SDK checkout, RSA delivery, GraphQL binding and fail-closed routing", async () => {
+  const sdk = resolve("@waffo/pancake-ts");
+  const crypto = resolve("node:crypto");
+  const keys = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const id = "a".repeat(22);
+  const ref = crypto.randomUUID(),
+    user = { id: "u", email: "qa@example.invalid" };
+  const cfg = {};
+  let row,
+    checkoutBody,
+    remote,
+    calls = 0;
+  const writes = [];
+  const mocked = {
+    from(table) {
+      let filter = {};
+      return {
+        select() {
+          return this;
+        },
+        gt() {
+          return this;
+        },
+        limit() {
+          return table === "reviewed_stills"
+            ? { data: [{}] }
+            : { data: row.owner === filter.owner ? [row] : [] };
+        },
+        order() {
+          return this;
+        },
+        insert(data) {
+          row = {
+            ...data,
+            state: "pending",
+            created_at: new Date().toISOString(),
+          };
+          return {};
+        },
+        update(data) {
+          Object.assign(row, data);
+          return this;
+        },
+        is() {
+          return this;
+        },
+        eq(k, v) {
+          filter[k] = v;
+          return this;
+        },
+        match(data) {
+          filter = data;
+          return this;
+        },
+        maybeSingle() {
+          if (
+            table === "waffo_events" &&
+            writes.some(
+              (w) =>
+                w.p_ref === filter.ref &&
+                w.p_event === filter.event &&
+                w.p_kind === filter.kind,
+            )
+          )
+            return { data: { ref: filter.ref } };
+          return {};
+        },
+        single() {
+          return {
+            data: Object.entries(filter).every(([k, v]) => row[k] === v)
+              ? row
+              : null,
+          };
+        },
+      };
+    },
+    rpc(name, args) {
+      assert.equal(name, "waffo_apply");
+      writes.push(args);
+      return {};
+    },
+  };
+  const network = async (url, init) => {
+    calls++;
+    const body = JSON.parse(init.body);
+    assert.ok(init.headers["X-Signature"]);
+    assert.equal(init.redirect, "error");
+    if (url === "https://api.waffo.ai/v1/graphql") {
+      assert.equal(body.variables.storeId, cfg.WAFFO_TEST_STORE_ID);
+      return Response.json({
+        data: body.query.includes("onetimeProducts")
+          ? { onetimeProducts: [{ id: "PROD_" + id }] }
+          : { onetimeOrders: [remote] },
+      });
+    }
+    assert.equal(
+      url,
+      "https://api.waffo.ai/v1/actions/checkout/create-session",
+    );
+    assert.equal(init.headers["X-Idempotency-Key"], ref);
+    checkoutBody = body;
+    return Response.json({
+      data: {
+        sessionId: "cs_mock",
+        checkoutUrl:
+          "https://pancake.waffo.ai/store/test/checkout/cs_mock?test=true",
+        expiresAt: new Date(Date.now() + 100000).toISOString(),
+      },
+    });
+  };
+  const w = load(
+    "lib/waffo.ts",
+    {
+      "node:crypto": crypto,
+      "server-only": {},
+      "./pricing": pricing,
+      "./creem": { ...contract, db: mocked, site: "https://ltxworkflow.com" },
+      "@waffo/pancake-ts": {
+        ...sdk,
+        verifyWebhook: (raw, sig, opts) =>
+          sdk.verifyWebhook(raw, sig, {
+            ...opts,
+            publicKey: keys.publicKey.export({ type: "spki", format: "pem" }),
+          }),
+      },
+    },
+    network,
+    cfg,
+  );
+  assert.equal(w.pancake(), null);
+  Object.assign(cfg, {
+    WAFFO_MODE: "test",
+    WAFFO_TEST_ORIGIN: "http://127.0.0.1:3000",
+    WAFFO_TEST_MERCHANT_ID: "MER_" + id,
+    WAFFO_TEST_STORE_ID: "STO_" + id,
+    WAFFO_TEST_PRIVATE_KEY: keys.privateKey.export({
+      type: "pkcs8",
+      format: "pem",
+    }),
+    WAFFO_TEST_PACK_60: "PROD_" + id,
+    WAFFO_TEST_PACK_200: "PROD_" + "b".repeat(22),
+    WAFFO_TEST_PACK_600: "PROD_" + "c".repeat(22),
+    LTX_REVIEW_USERS: "u",
+    LTX_REVIEW_UNTIL: new Date(Date.now() + 600000).toISOString(),
+    AUTH_SECRET: "qa",
+    GOOGLE_CLIENT_ID: "qa",
+    GOOGLE_CLIENT_SECRET: "qa",
+    NEXT_PUBLIC_SUPABASE_URL: "mock",
+    SUPABASE_SERVICE_ROLE_KEY: "mock",
+    WAFFO_TEST_WEBHOOK_VERIFIED: "enabled",
+    WAFFO_TEST_SALES: "enabled",
+    LTX_NEW_SALES: "enabled",
+    LTX_REVIEWED_IMAGES: "enabled",
+    WAFFO_TEST_SIFT_VERIFIED: "enabled",
+  });
+  assert.deepEqual(await w.packsFor("u"), []);
+  assert.equal(calls, 0);
+  cfg.WAFFO_TEST_OUTPUT_REVIEW = "manual";
+  cfg.WAFFO_PROD_PRIVATE_KEY = "mixed";
+  assert.equal(w.pancake(), null);
+  delete cfg.WAFFO_PROD_PRIVATE_KEY;
+  const c = w.pancake();
+  assert.ok(c);
+  assert.equal(w.waffoOnline("u"), false);
+  assert.deepEqual(await w.packsFor("another"), []);
+  await assert.rejects(w.createSession(c, user, "starter", ref));
+  const response = await w.createSession(c, user, "pack-small", ref);
+  assert.equal(response.status, 303);
+  assert.equal(row.credits, 60);
+  assert.equal(checkoutBody.priceSnapshot.amount, "4.99");
+  assert.equal(checkoutBody.buyerEmail, user.email);
+  assert.equal(checkoutBody.lockBuyerEmail, true);
+  assert.equal(checkoutBody.allowPromotionCodes, false);
+  assert.equal(checkoutBody.orderMerchantExternalId, ref);
+  const snapshot = {
+    currency: "USD",
+    subtotal: "4.99",
+    taxAmount: "0.40",
+    total: "5.39",
+  };
+  remote = {
+    id: "ORD_mock",
+    testMode: true,
+    buyerEmail: user.email,
+    currency: "USD",
+    orderMerchantExternalId: ref,
+    status: "completed",
+    onetimeProduct: { id: row.product },
+    priceSnapshot: snapshot,
+    payments: [
+      {
+        id: "PAY_mock",
+        status: "succeeded",
+        orderId: "ORD_mock",
+        orderMerchantExternalId: ref,
+        snapshotAmountDetails: snapshot,
+        refundStatus: "none",
+        refunds: [],
+      },
+    ],
+  };
+  assert.deepEqual(await w.waffoOrders("other", ref), []);
+  assert.match(
+    (await w.waffoOrders("u", ref))[0].state,
+    /awaiting verified delivery/,
+  );
+  assert.equal(writes.length, 0);
+  const event = {
+    id: "PAY_mock",
+    eventId: "PAY_mock",
+    eventType: "order.completed",
+    mode: "test",
+    storeId: c.store,
+    storeName: "QA",
+    timestamp: new Date().toISOString(),
+    data: {
+      orderId: "ORD_mock",
+      orderStatus: "completed",
+      paymentId: "PAY_mock",
+      paymentStatus: "succeeded",
+      orderMerchantExternalId: ref,
+      orderMetadata: { reference: ref },
+      buyerEmail: user.email,
+      currency: "USD",
+      chargedAmount: "5.39",
+      listPrice: { subtotal: "4.99", taxAmount: "0.40", total: "5.39" },
+    },
+  };
+  const raw = JSON.stringify(event, null, 2);
+  function stamp(body, t = Date.now()) {
+    return (
+      "t=" +
+      t +
+      ",v1=" +
+      crypto
+        .sign("RSA-SHA256", Buffer.from(t + "." + body), keys.privateKey)
+        .toString("base64")
+    );
+  }
+  assert.throws(() => w.signed(c, raw + " ", stamp(raw)));
+  assert.throws(() => w.signed(c, raw, stamp(raw, Date.now() - 46 * 60000)));
+  assert.throws(() => w.signed({ ...c, mode: "prod" }, raw, stamp(raw)));
+  assert.throws(() => w.signed({ ...c, store: "other" }, raw, stamp(raw)));
+  for (const diff of [
+    { chargedAmount: "4.99" },
+    { currency: "EUR" },
+    { buyerEmail: "other@example.invalid" },
+    { orderStatus: "pending" },
+    { paymentId: "PAY_other" },
+  ]) {
+    await assert.rejects(
+      w.deliver(c, { ...event, data: { ...event.data, ...diff } }),
+    );
+  }
+  const sessionId = row.session_id;
+  row.session_id = null;
+  await assert.rejects(w.deliver(c, event));
+  row.session_id = sessionId;
+  const good = remote;
+  const payment = good.payments[0];
+  for (const change of [
+    { testMode: false },
+    { testMode: undefined },
+    { orderMerchantExternalId: crypto.randomUUID() },
+    { onetimeProduct: undefined },
+    { onetimeProduct: { id: "PROD_other" } },
+    { priceSnapshot: { ...snapshot, total: "4.99" } },
+    { payments: [payment, payment] },
+    ...[
+      { orderId: "ORD_other" },
+      { orderMerchantExternalId: undefined },
+      { id: "PAY_other" },
+      { status: "pending" },
+      { refundStatus: undefined },
+      { refundStatus: "pending" },
+      { refunds: undefined },
+      { snapshotAmountDetails: undefined },
+      { snapshotAmountDetails: { ...snapshot, currency: "EUR" } },
+      { snapshotAmountDetails: { ...snapshot, subtotal: "4.98" } },
+      { snapshotAmountDetails: { ...snapshot, taxAmount: "0" } },
+    ].map((diff) => ({ payments: [{ ...payment, ...diff }] })),
+  ]) {
+    remote = { ...good, ...change };
+    await assert.rejects(w.deliver(c, event));
+  }
+  remote = good;
+  remote.payments[0].refundStatus = "partial";
+  remote.payments[0].refunds = [{ id: "REF_1", status: "succeeded" }];
+  await assert.rejects(w.deliver(c, event));
+  remote.payments[0].refunds = [];
+  remote.payments[0].refundStatus = "none";
+  assert.equal(writes.length, 0);
+  const handler = load("app/api/webhooks/waffo/[mode]/route.ts", {
+    "@/lib/waffo": w,
+  });
+  const post = (body, mode = "test", sig = stamp(body)) =>
+    handler.POST(
+      new Request("https://example.invalid", {
+        method: "POST",
+        headers: { "X-Waffo-Signature": sig },
+        body,
+      }),
+      { params: Promise.resolve({ mode }) },
+    );
+  assert.equal((await post(raw, "prod")).status, 404);
+  assert.equal((await post(raw, "test", "bogus")).status, 401);
+  assert.equal((await post(raw)).status, 200);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].p_kind, "order.completed");
+  row.payment = "PAY_mock";
+  row.remote_id = "ORD_mock";
+  row.charged_cents = 539;
+  assert.equal((await post(raw)).status, 200);
+  assert.equal((await post(raw.replace("ORD_mock", "ORD_other"))).status, 503);
+  const changedCharge = raw.replaceAll("5.39", "5.40").replace("0.40", "0.41");
+  assert.equal((await post(changedCharge)).status, 503);
+  assert.equal(writes.length, 1);
+  const linked = JSON.stringify({
+    ...event,
+    eventId: "cs_mock",
+    eventType: "checkout.completed",
+    data: { orderId: "ORD_mock", sessionId: "cs_mock", status: "completed" },
+  });
+  assert.equal((await post(linked)).status, 200);
+  assert.equal(writes[0].p_facts.charged, 539);
+  const complaint = {
+    ...event,
+    id: "DSP_case",
+    eventId: "DSP_case",
+    eventType: "dispute.created",
+    data: {
+      dispute: {
+        disputeId: "DSP_case",
+        paymentId: row.payment,
+        orderId: null,
+        status: "open",
+        description: "private",
+      },
+    },
+  };
+  assert.equal((await post(JSON.stringify(complaint))).status, 200);
+  assert.equal(writes.pop().p_facts.description, undefined);
+  const refund = {
+    ...event,
+    id: "REF_1",
+    eventId: "REF_1",
+    eventType: "refund.succeeded",
+    data: {
+      ...event.data,
+      refundStatus: "succeeded",
+      refundedAmount: "1.21",
+      originalChargedAmount: "5.39",
+      total: "5.39",
+    },
+  };
+  assert.equal((await post(JSON.stringify(refund))).status, 200);
+  assert.equal(writes.at(-1).p_facts.refund, 121);
+  assert.equal(writes.at(-1).p_facts.original, 539);
+  const priorOrder = writes.shift();
+  remote.payments[0].refundStatus = "partial";
+  remote.payments[0].refunds = [{ id: "REF_1", status: "succeeded" }];
+  assert.equal((await post(raw)).status, 200);
+  assert.deepEqual(writes.pop(), priorOrder);
+  writes.unshift(priorOrder);
+  assert.equal((await post(raw)).status, 200);
+  assert.equal(writes.length, 3);
+  for (const value of [undefined, "bad", "1.234", "0", 5.39]) {
+    const missing = {
+      ...refund,
+      id: "REF_other",
+      eventId: "REF_other",
+      data: { ...refund.data, refundedAmount: value, amount: "5.39" },
+    };
+    assert.equal((await post(JSON.stringify(missing))).status, 200);
+    assert.equal(writes.pop().p_facts.refund, null);
+  }
+  assert.equal(
+    (
+      await post(
+        JSON.stringify({
+          ...refund,
+          eventType: "refund.failed",
+          data: { ...refund.data, refundStatus: "failed" },
+        }),
+      )
+    ).status,
+    200,
+  );
+  assert.equal(
+    (
+      await post(
+        JSON.stringify({
+          ...refund,
+          id: "REF_invalid",
+          eventId: "REF_invalid",
+          eventType: "refund.failed",
+        }),
+      )
+    ).status,
+    503,
+  );
+  for (const kind of ["chargeback.filed", "chargeback.updated"]) {
+    const body = JSON.stringify({
+      ...event,
+      id: "CHB_case",
+      eventType: kind,
+      eventId:
+        kind === "chargeback.filed"
+          ? "CHB_case"
+          : "CHB_case-" + event.timestamp,
+      data: {
+        ...event.data,
+        orderMerchantExternalId: undefined,
+        chargeback: {
+          chargebackId: "CHB_case",
+          lifeCycle: "FIRST_CYCLE",
+          status: kind === "chargeback.filed" ? "ACTION_REQUIRED" : "WITHDRAWN",
+          disputedAmount: "5.39",
+          currency: "USD",
+        },
+      },
+    });
+    assert.equal((await post(body)).status, 200);
+    assert.equal(writes.at(-1).p_facts.case, "CHB_case");
+  }
+  assert.deepEqual(
+    writes.map((x) => x.p_kind),
+    [
+      "order.completed",
+      "checkout.completed",
+      "refund.succeeded",
+      "refund.failed",
+      "chargeback.filed",
+      "chargeback.updated",
+    ],
+  );
+});
+test("Waffo jobs screen before debit and never expose unreviewed media", async () => {
+  const owner = { email: "qa@example.invalid", id: "u" };
+  const params = {
+    prompt: "Clouds",
+    imageUrl: "demo",
+    model: "demo",
+    resolution: "1080p",
+    durationSeconds: 6,
+  };
+  for (const result of [
+    "review",
+    "block",
+    "unavailable",
+    "reject",
+    "output-block",
+    "allow",
+  ]) {
+    let row, output;
+    const calls = [];
+    const db = {
+      from(table) {
+        if (table === "waffo_outputs")
+          return {
+            select() {
+              return this;
+            },
+            eq() {
+              return this;
+            },
+            maybeSingle() {
+              return { data: output };
+            },
+            upsert(data) {
+              output = data;
+              return {};
+            },
+          };
+        assert.equal(table, "generations");
+        return {
+          insert(data) {
+            row = data;
+            return this;
+          },
+          update(data) {
+            this.patch = data;
+            return this;
+          },
+          eq(k, v) {
+            assert.equal(row[k], v);
+            return this;
+          },
+          select() {
+            return this;
+          },
+          single() {
+            row = { ...row, ...this.patch };
+            return { data: row };
+          },
+        };
+      },
+      rpc(name, args) {
+        assert.equal(name, "waffo_charge");
+        assert.equal(args.p_owner, "u");
+        assert.equal(row.sift.action, "allow");
+        calls.push(args.p_reverse ? "reverse" : "debit");
+        row.phase = args.p_reverse ? "failed" : "submitting";
+        return { data: true };
+      },
+    };
+    const rejected = new Error("rejected");
+    const fal = {
+      rejected,
+      submitI2V: async () => {
+        calls.push("submit");
+        if (result === "reject") throw rejected;
+        return { requestId: "id" };
+      },
+      getStatusByUrl: async () => ({
+        kind: "ok",
+        status: { request_id: "id", status: "COMPLETED" },
+      }),
+      getResultByUrl: async () => ({
+        kind: "ok",
+        result: { video: { url: "https://x.fal.media/video.mp4" } },
+      }),
+    };
+    const config = {
+      mode: "prod",
+      store: "s",
+      client: {
+        contentSafety: {
+          scanPrompt: async ({ prompt }) => {
+            calls.push("sift");
+            assert.equal(prompt, params.prompt);
+            if (result === "unavailable") throw Error();
+            return {
+              requestId: "REQ_1",
+              action: ["review", "block"].includes(result) ? result : "allow",
+            };
+          },
+        },
+      },
+    };
+    const jobs = load("lib/jobs.ts", {
+      "./creem-contract": contract,
+      "./creem": { db, ...contract, insufficient: Error() },
+      "./fal": fal,
+      "./waffo": {
+        pancake: () => config,
+        waffoOnline: () => true,
+        waffoWallet: async () => ({ available: 60 }),
+      },
+      "./service": {},
+      "./stills": { digest: () => "digest", reviewed: async () => true },
+    });
+    const response = await jobs.start(
+      crypto.randomUUID(),
+      owner,
+      "waffo",
+      params,
+      6,
+      true,
+    );
+    if (["review", "block", "unavailable"].includes(result)) {
+      assert.equal(response.status, 403);
+      assert.deepEqual(calls, ["sift"]);
+      continue;
+    }
+    if (result === "reject") {
+      assert.equal(response.status, 422);
+      assert.deepEqual(calls, ["sift", "debit", "submit", "reverse"]);
+      continue;
+    }
+    assert.equal(response.status, 200);
+    assert.deepEqual(calls, ["sift", "debit", "submit"]);
+    await jobs.reconcile(row);
+    await jobs.reconcile(row);
+    assert.equal(row.video_url, undefined);
+    assert.ok(output);
+    output.decision = result === "allow" ? "allow" : "block";
+    const final = await jobs.reconcile(row);
+    if (result === "allow") {
+      assert.equal(final.video_url, output.url);
+      assert.equal(final.phase, "completed");
+    } else {
+      assert.equal(final.phase, "failed");
+      assert.equal(calls.at(-1), "reverse");
+      assert.equal(final.video_url, undefined);
+    }
+  }
+});
+
+test("Dual-provider screening preserves Creem moderation and debit ownership", async () => {
+  for (const action of ["allow", "review", "block"]) {
+    const safety = {
+      pancake: () => ({
+        mode: "prod",
+        get: (key) => (key === "OUTPUT_REVIEW" ? "manual" : "enabled"),
+        client: {
+          contentSafety: {
+            scanPrompt: async () => ({ action, requestId: "REQ_case" }),
+          },
+        },
+      }),
+    };
+    const f = fixture("ok", safety);
+    Object.assign(f.cfg, {
+      WAFFO_MODE: "prod",
+      WAFFO_PROD_GENERATION: "enabled",
+    });
+    const response = await f.request();
+    const job = f.rows.get(f.id);
+    assert.equal(job.sift.action, action);
+    assert.equal(job.waffo_owner, undefined);
+    if (action === "allow") {
+      assert.equal(response.status, 200);
+      assert.equal(
+        f.matching("/debit")[0].body.moderation_id,
+        job.moderation_id,
+      );
+      assert.notEqual(job.sift.requestId, job.moderation_id);
+    } else {
+      assert.equal(response.status, 403);
+      assert.equal(f.matching("/debit").length, 0);
+      assert.equal(f.matching("/fast").length, 0);
+    }
   }
 });

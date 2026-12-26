@@ -30,7 +30,8 @@ export async function GET(
   if (
     error ||
     !gen ||
-    (gen.wallet_owner && gen.wallet_owner !== principal(session)?.id)
+    ((gen.waffo_owner || gen.wallet_owner) &&
+      (gen.waffo_owner || gen.wallet_owner) !== principal(session)?.id)
   ) {
     return NextResponse.json(
       { error: "Generation not found" },
@@ -40,8 +41,8 @@ export async function GET(
 
   if (
     !gen.phase ||
-    !billingReady() ||
-    gen.wallet_owner !== principal(session)?.id
+    (!gen.waffo_owner &&
+      (!billingReady() || gen.wallet_owner !== principal(session)?.id))
   )
     return NextResponse.json(serialize(gen));
   try {

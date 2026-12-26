@@ -9,6 +9,12 @@ import { useSession } from "next-auth/react";
 // after hydration.
 export default function PricingBalanceBanner() {
   const { status } = useSession();
+  const [waffo, setWaffo] = useState<{
+    mode: string;
+    reserved: number;
+    balance: number;
+    available: number;
+  } | null>(null);
   const [wallet, setWallet] = useState<number | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
 
@@ -22,6 +28,7 @@ export default function PricingBalanceBanner() {
       .then((data) => {
         if (cancelled || !data) return;
         setWallet(data.paidBalance);
+        setWaffo(data.waffo);
         if (typeof data.balance === "number") setBalance(data.balance);
       })
       .catch(() => {});
@@ -33,7 +40,14 @@ export default function PricingBalanceBanner() {
   if (status !== "authenticated") return null;
   return (
     <p className="text-sm text-emerald-300">
-      Generation wallet · {wallet ?? "unavailable"}. Legacy record (read-only) ·{" "}
+      {waffo && (
+        <>
+          Waffo {waffo.mode} · {waffo.balance} credits ·{" "}
+          {waffo.reserved > 0 && <>{waffo.reserved} reserved · </>}
+          {waffo.available} spendable.{" "}
+        </>
+      )}
+      Creem wallet · {wallet ?? "unavailable"}. Legacy record (read-only) ·{" "}
       <strong>{balance ?? "unavailable"}</strong>{" "}
       {balance === 1 ? "credit" : "credits"}.{" "}
       <Link href="/generate" className="underline hover:text-emerald-200">

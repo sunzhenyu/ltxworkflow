@@ -12,12 +12,16 @@ import {
   getResultByUrl,
   type SubmitI2VParams,
 } from "./fal";
+import { pancake, waffoOnline, waffoWallet } from "./waffo";
 import { online, reviewAllowed } from "./service";
 import { digest, reviewed } from "./stills";
 
 type Job = {
   id: string;
   wallet_account: string;
+  waffo_owner?: string;
+  sift?: { requestId: string; action: string };
+  waffo_store?: string;
   wallet_owner: string;
   wallet_store: string;
   phase: string;
@@ -50,7 +54,28 @@ function fail(job: Job, message: string, extra: object = {}) {
     ...extra,
   });
 }
+async function charge(job: Job, reverse: boolean) {
+  const { data, error } = await db.rpc("waffo_charge", {
+    p_job: job.id,
+    p_owner: job.waffo_owner,
+    p_store: job.waffo_store,
+    p_reverse: reverse,
+  });
+  check(!error);
+  return data === true;
+}
 async function reverse(job: Job) {
+  if (job.waffo_owner) {
+    check(await charge(job, true));
+    return {
+      ...job,
+      phase: "failed",
+      status: "failed",
+      credits_charged: 0,
+      error_message:
+        "Generation failed. Debit reversed subject to order refunds.",
+    };
+  }
   if (job.phase !== "reversing") job = await move(job, "reversing");
   check(job.wallet_store === store && safeId(job.debit_id, "cct_"));
   const tx = await api(
@@ -69,16 +94,23 @@ export async function start(
   account: string,
   params: SubmitI2VParams,
   cost: number,
+  useW = false,
 ) {
+  const c = useW ? pancake() : null;
+  if (useW) check(c?.mode === "prod" && waffoOnline(user.id));
   const input = digest(JSON.stringify(params));
   const { data: job, error } = await db
     .from("generations")
     .insert({
       id,
       user_id: user.email,
-      wallet_owner: user.id,
-      wallet_store: store,
-      wallet_account: account,
+      ...(c
+        ? { waffo_owner: user.id, waffo_store: c.store }
+        : {
+            wallet_owner: user.id,
+            wallet_store: store,
+            wallet_account: account,
+          }),
       phase: "screening",
       input_digest: input,
       quote: cost,
@@ -96,7 +128,7 @@ export async function start(
       .from("generations")
       .select("id,status,input_digest")
       .eq("id", id)
-      .eq("wallet_owner", user.id)
+      .eq(useW ? "waffo_owner" : "wallet_owner", user.id)
       .maybeSingle();
     if (data?.input_digest === input)
       return Response.json({ id, status: data.status });
@@ -105,17 +137,74 @@ export async function start(
       { status: 409 },
     );
   }
+  if (c) {
+    let sift;
+    try {
+      if (((await waffoWallet(user.id))?.available ?? 0) < cost)
+        throw insufficient;
+      sift = await c.client.contentSafety.scanPrompt({ prompt: params.prompt });
+      check(sift.action === "allow" && safeId(sift.requestId, "REQ_"));
+    } catch (err) {
+      await fail(job, "Screening unavailable or request blocked.", { sift });
+      return Response.json(
+        {
+          error:
+            err === insufficient
+              ? "Insufficient credits"
+              : "Screening unavailable or request blocked.",
+        },
+        { status: err === insufficient ? 402 : 403 },
+      );
+    }
+    const ready = await move(job, "debiting", {
+      sift,
+      moderation_id: sift.requestId,
+      prompt: params.prompt,
+    });
+    if (!waffoOnline(user.id) || !(await charge(ready, false))) {
+      await fail(ready, "Wallet unavailable.");
+      return Response.json(
+        { error: "Wallet unavailable or insufficient credits." },
+        { status: 402 },
+      );
+    }
+    return submit(
+      { ...ready, phase: "submitting", credits_charged: cost },
+      params,
+      user,
+      cost,
+    );
+  }
   const external_id = "user_" + user.id + ":gen_" + id;
-  let mod;
+  // A dual-provider deployment must screen every prompt. Creem still owns
+  // its own moderation ID and wallet transactions. Persist the second verdict
+  // so a subsequent configuration change cannot skip output review.
+  const dual =
+    process.env.WAFFO_MODE === "prod" &&
+    (process.env.WAFFO_PROD_GENERATION === "enabled" ||
+      process.env.WAFFO_PROD_SALES === "enabled");
+  let sift, mod;
   try {
     if ((await balance(account)) < cost) throw insufficient;
+    if (dual) {
+      const safety = pancake();
+      check(
+        safety?.mode === "prod" &&
+          safety.get("SIFT_VERIFIED") === "enabled" &&
+          safety.get("OUTPUT_REVIEW") === "manual",
+      );
+      sift = await safety.client.contentSafety.scanPrompt({
+        prompt: params.prompt,
+      });
+      check(sift.action === "allow" && safeId(sift.requestId, "REQ_"));
+    }
     mod = await api("moderation/prompt", {
       prompt: params.prompt,
       external_id,
     });
     verifyModeration(mod, params.prompt, external_id, store);
   } catch (err) {
-    await fail(job, "Request blocked before debit.");
+    await fail(job, "Request blocked before debit.", sift ? { sift } : {});
     return Response.json(
       {
         error:
@@ -139,10 +228,11 @@ export async function start(
     !online() ||
     !reviewAllowed(user.id)
   ) {
-    await fail(job, "Wallet unavailable.");
+    await fail(job, "Wallet unavailable.", sift ? { sift } : {});
     return Response.json({ error: "Wallet unavailable." }, { status: 403 });
   }
   const authorized = await move(job, "debiting", {
+    ...(sift ? { sift } : {}),
     moderation_id: mod.id,
     prompt: params.prompt,
   });
@@ -169,12 +259,22 @@ export async function start(
     debit_id: tx.id,
     credits_charged: cost,
   });
+  return submit(charged, params, user, cost);
+}
+async function submit(
+  charged: Job,
+  params: SubmitI2VParams,
+  user: { id: string },
+  cost: number,
+) {
+  const id = charged.id;
   let submitted;
   try {
     if (
       !(await reviewed(params.imageUrl).catch(() => false)) ||
-      !online() ||
-      !reviewAllowed(user.id)
+      (charged.waffo_owner
+        ? !waffoOnline(user.id)
+        : !online() || !reviewAllowed(user.id))
     )
       throw rejected;
     submitted = await submitI2V(params);
@@ -212,12 +312,16 @@ export async function start(
 
 // Safe from browser polls and a scheduled sweep. Never submit or debit on recovery.
 export async function reconcile(job: Job) {
-  check(job.wallet_store === store);
+  if (job.waffo_owner) {
+    const c = pancake();
+    check(c?.mode === "prod" && c.store === job.waffo_store);
+  } else check(job.wallet_store === store);
   if (job.phase === "reversing") return reverse(job);
   const stale = Date.now() - Date.parse(job.created_at) > 15 * 60_000;
   if (stale && job.phase === "screening")
     return fail(job, "Screening interrupted.");
   if (stale && job.phase === "debiting") {
+    if (job.waffo_owner) return fail(job, "Debit interrupted.");
     const list = await api(
       "customer-credits/transactions?reference=" +
         encodeURIComponent("gen:" + job.id),
@@ -233,6 +337,20 @@ export async function reconcile(job: Job) {
     );
   }
   if (job.phase !== "queued") return job;
+  if (job.waffo_owner || job.sift) {
+    // Once queued for a reviewer, poll only the protected decision record.
+    const { data, error } = await db
+      .from("waffo_outputs")
+      .select("decision,url")
+      .eq("job", job.id)
+      .maybeSingle();
+    check(!error);
+    if (data) {
+      if (data.decision === "block") return reverse(job);
+      if (data.decision !== "allow") return job;
+      return complete(job, new URL(data.url));
+    }
+  }
   const status = await getStatusByUrl(job.fal_status_url);
   if (status.kind !== "ok")
     return status.httpStatus === 422 ? reverse(job) : job;
@@ -247,6 +365,23 @@ export async function reconcile(job: Job) {
   if (result.kind !== "ok")
     return result.httpStatus === 422 ? reverse(job) : job;
   const url = new URL(result.result.video?.url || "");
+  check(
+    url.protocol === "https:" &&
+      (url.hostname === "fal.media" || url.hostname.endsWith(".fal.media")),
+  );
+  if (job.waffo_owner || job.sift) {
+    const result = await db
+      .from("waffo_outputs")
+      .upsert(
+        { job: job.id, url: url.href },
+        { onConflict: "job", ignoreDuplicates: true },
+      );
+    check(!result.error);
+    return job;
+  }
+  return complete(job, url);
+}
+function complete(job: Job, url: URL) {
   check(
     url.protocol === "https:" &&
       (url.hostname === "fal.media" || url.hostname.endsWith(".fal.media")),

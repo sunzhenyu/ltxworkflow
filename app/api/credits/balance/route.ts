@@ -1,3 +1,4 @@
+import { waffoWallet } from "@/lib/waffo";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { billingReady } from "@/lib/service";
@@ -24,6 +25,9 @@ export async function GET() {
     const balance = await getBalance(session.user.email).catch(() => null);
     return NextResponse.json({
       balance,
+      waffo: await waffoWallet(
+        session.user.billingVerified ? session.user.id : undefined,
+      ).catch(() => null),
       paidBalance:
         billingReady() && session.user.billingVerified
           ? await available(session).catch(() => null)

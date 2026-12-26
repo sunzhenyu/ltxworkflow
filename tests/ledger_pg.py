@@ -1,4 +1,5 @@
 """Run from any directory with python3 tests/ledger_pg.py. Never uses an existing cluster."""
+import json
 import os
 from pathlib import Path
 import shutil
@@ -269,6 +270,158 @@ def cases(sql, migrate, client, env):
     sql("update generations set status='failed',phase='failed',credits_charged=0 where phase='queued'")
     check(balance("mixed"),"27|12|t","wallet job never credits legacy ledger")
     check(sql(insert),"queued","fresh attempt after reversal")
+
+    name = "20261230_waffo"
+    migrate([name])
+    undo = (MIGRATIONS.parent/"rollback"/(name+".sql")).read_text()
+    sql("begin;"+undo+"commit;", "qa_owner")
+    migrate([name])
+    reject("select * from waffo_entries", "private Waffo ledger", "42501", "authenticated")
+    reject("update waffo_outputs set decision='allow'", "no app output approval", "42501")
+    def order_w(n, mode="prod", owner="u"):
+        sql(f"""insert into waffo_orders(ref,mode,store,owner,email,product,credits,cents)
+        values('{job(n)}','{mode}','s','{owner}','test@example.invalid','PROD_x',60,499);
+        update waffo_orders set session_id='cs_{n}' where ref='{job(n)}'""")
+    def deliver(n, kind='order.completed', mode='prod', ev=None, facts=None):
+        if kind == "checkout.completed":
+            return f"select waffo_apply('{mode}','s','{job(n)}','ORD_{n}',null,'{kind}','cs_{n}','{{}}')"
+        info = json.dumps(facts if facts is not None else {"charged":499})
+        return f"select waffo_apply('{mode}','s','{job(n)}','ORD_{n}','PAY_{n}','{kind}','{ev or 'PAY_'+str(n)}','{info}')"
+    def wallet(mode="prod"):
+        return sql(f"select balance-reserved,reserved from waffo_wallets where mode='{mode}' and owner='u'")
+    def refund(n, idx, amt, original=499):
+        return deliver(n,"refund.succeeded",ev=f"REF_{n}_{idx}",facts={"refund":amt,"original":original})
+    def dispute(n, at, status, filed=False):
+        return deliver(n,"chargeback.filed" if filed else "chargeback.updated",ev=f"CHB_{n}_{at}",
+                       facts={"case":f"CHB_{n}","status":status,"at":f"2026-01-0{at}T12:00:00Z"})
+    def state(n):
+        return sql(f"select state,remaining,review_reason,refunded_cents from waffo_orders where ref='{job(n)}'")
+    def funded(n):
+        order_w(n)
+        sql(deliver(n,"checkout.completed"))
+        sql(deliver(n))
+    def spend(n,cost):
+        sql(f"""insert into generations(id,user_id,mode,model,resolution,duration_seconds,waffo_owner,waffo_store,
+        phase,credits_charged,quote,moderation_id,sift) values ('{job(n)}','mixed','i2v','fake','1080p',6,
+        'u','s','debiting',0,{cost},'REQ_{n}','{{"action":"allow","requestId":"REQ_{n}"}}')""")
+        return f"select waffo_charge('{job(n)}','u','s',false)"
+    order_w(20, "test")
+    reject(deliver(20), "test checkout cannot fund production", "P0002")
+    reject(deliver(20,mode="test"), "no client fulfillment", "42501", "anon")
+    grant_test = deliver(20,mode="test")
+    race(grant_test,grant_test,"concurrent order delivery without checkout event")
+    check(wallet("test"),"60|0","order alone grants before redirect")
+    check(sql("select count(*) from waffo_entries where kind='pack'"),"1","one pack without session event")
+    reject(deliver(20,"checkout.completed","test").replace("ORD_20","ORD_conflict"),
+           "late conflicting checkout rejected","P0001")
+    reject(deliver(20,mode="test",facts={"charged":539}),"conflicting payment replay","P0001")
+    reject(deliver(20,mode="test").replace("PAY_20","PAY_conflict"),"same order second payment","P0001")
+    sql(deliver(20,"checkout.completed","test"))
+    check((wallet("test"),wallet()),("60|0",""),"isolated Test credits")
+    order_w(21)
+    sql(deliver(21,"checkout.completed"))
+    check(wallet(),"","checkout alone does not grant")
+    reject(deliver(21).replace("ORD_21","ORD_wrong"),"order conflicts with earlier checkout","P0001")
+    grant=deliver(21)
+    race(grant,grant,"Waffo replay")
+    check(wallet(),"60|0","single Waffo grant")
+    order_w(22,owner='other')
+    reject(deliver(22).replace('PAY_22','PAY_21'),"payment cannot cross accounts","23505")
+    reject("begin;"+undo+"commit;", "Waffo rollback preserves history", "P0001", "qa_owner")
+    sql(f"""insert into generations(id,user_id,mode,model,resolution,duration_seconds,waffo_owner,waffo_store,
+      phase,credits_charged,quote,moderation_id,sift) values ('{job(23)}','mixed','i2v','fake','1080p',6,
+      'u','s','debiting',0,6,'REQ_test','{{"action":"review","requestId":"REQ_test"}}')""")
+    debit=f"select waffo_charge('{job(23)}','u','s',false)"
+    check(sql(debit),"f","Prompt Sift review blocks debit")
+    sql("""update generations set sift='{"action":"allow","requestId":"REQ_test"}' where waffo_owner='u'""")
+    reject(debit.replace("'u'","'other'"),"cross-account debit","P0002")
+    check(race(debit,debit,"Waffo debit"),("t","f"),"exactly once spend")
+    check(wallet(),"54|0","only production spent")
+    reverse=debit.replace("false","true")
+    check(race(reverse,reverse,"Waffo failed job"),("t","f"),"exactly once repayment")
+    check(wallet(),"60|0","Waffo failure restored")
+    order_w(24)
+    # No checkout event, including when a refund competes with the first grant.
+    race(deliver(24),refund(24,1,499),"grant vs full refund")
+    check((wallet(),state(24)),("60|0","refunded|0||499"),"net zero refund without wallet freeze")
+    order_w(25)
+    sql(deliver(25,"checkout.completed"))
+    race(dispute(25,1,"ACTION_REQUIRED",True),deliver(25),"chargeback before grant")
+    check(wallet(),"60|60","late payment cannot override chargeback")
+    sql(dispute(25,3,"WITHDRAWN"))
+    sql(dispute(25,2,"UNDER_REVIEW"))
+    check(wallet(),"120|0","withdrawn case ignores delayed status")
+    sql(dispute(25,4,"LOST"))
+    check(state(25),"review|60|chargeback_lost|0","chargeback loss needs review")
+    sql(dispute(25,5,"WON"))
+    check(wallet(),"120|0","reopened chargeback won")
+    sql(deliver(25,"refund.failed",ev="REF_failed",facts={}))
+    check(wallet(),"120|0","failed refund changes nothing")
+    sql(deliver(25,"dispute.created",ev="DSP_25",facts={"status":"open"}))
+    sql(deliver(25,"dispute.updated",ev="DSP_25_updated",facts={"status":"closed"}))
+    check(wallet(),"120|0","customer complaint is not a chargeback")
+    debit=spend(26,6)
+    check(sql(debit),"t","spend FIFO")
+    sql(f"update generations set phase='completed',status='completed' where id='{job(26)}'")
+    race(refund(21,1,150),refund(21,2,100),"two partial refunds")
+    sql(refund(21,1,150))
+    check((wallet(),state(21)),("60|54","review|54|partial_refund|250"),"partial replay reserves only unused units")
+    debit=spend(27,6)
+    check(sql(debit),"t","unrelated pack still spendable")
+    check(state(25),"credited|54||0","spend skipped suspended order")
+    sql(refund(21,3,249))
+    check((wallet(),state(21)),("54|0","refunded|0||499"),"cumulative full refund after spend")
+    check(sql("select delta from waffo_entries where kind='refund' and ref='"+job(21)+"'"),"-54","no debt against other orders")
+    race(refund(25,1,499),debit.replace("false","true"),"refund vs failed job reversal")
+    check(wallet(),"0|0","reversal cannot revive refunded credits")
+    order_w(28)
+    sql(refund(28,1,None))
+    sql(deliver(28))
+    sql(deliver(28,"checkout.completed"))
+    check(state(28),"review|60|refund_unconfirmed|0","missing amount before grant held for review")
+    release=f"select waffo_release('{job(28)}','QA evidence')"
+    reject(release,"app cannot override review","42501")
+    sql(release,"qa_owner")
+    sql(refund(28,1,None))
+    check(wallet(),"60|0","manual release audited and duplicate cannot reopen")
+    check(sql("select reviewed_by from waffo_events where event='REF_28_1'"),"qa_owner","review author recorded")
+    funded(29)
+    sql(refund(29,1,500))
+    check(state(29),"review|60|refund_unconfirmed|499","over-limit refund remains review")
+    funded(30)
+    sql(refund(30,1,499,500))
+    check(state(30),"review|60|refund_unconfirmed|499","mismatched original charge cannot revoke")
+    funded(31)
+    debit=spend(32,66)
+    check(sql(debit),"t","one job across two unrelated packs")
+    check(sql(f"select count(*) from waffo_allocations where job='{job(32)}'"),"2","job retains both source lots")
+    sql(refund(31,1,100))
+    sql(debit.replace("false","true"))
+    check(wallet(),"60|180","failed job restores reserved and available lots separately")
+    check(sql("select sum(delta) from waffo_entries where mode='prod'"),"240","Waffo ledger reconciles")
+    sql(dispute(31,1,"ACTION_REQUIRED",True))
+    sql(dispute(31,2,"WITHDRAWN"))
+    check(wallet(),"60|180","withdrawal cannot release a separate partial refund")
+    order_w(33)
+    sql(deliver(33,"checkout.completed"))
+    sql(deliver(33,facts={"charged":539}))
+    sql(refund(33,1,499,539))
+    check(state(33),"review|60|partial_refund|499","tax included in charged amount")
+    sql(refund(33,2,40,539))
+    check(state(33),"refunded|0||539","gross charge reached exactly")
+    check(wallet(),"60|180","other reservations preserved")
+    order_w(34, "test", "race")
+    race(deliver(34,mode="test"),deliver(34,"checkout.completed","test"),"order and checkout race")
+    check(state(34),"credited|60||0","concurrent checkout cannot duplicate or undo grant")
+    order_w(35, "test", "race")
+    sql(deliver(35,"refund.succeeded","test","REF_35",{"refund":499,"original":499}))
+    sql(deliver(35,mode="test"))
+    check(state(35),"refunded|0||499","full refund delivered before order without session event")
+    sql(deliver(35,"checkout.completed","test"))
+    check(state(35),"refunded|0||499","late checkout cannot revive refunded order")
+    check(wallet("test"),"60|0","test untouched")
+    check(balance("mixed"),"27|12|t","legacy untouched")
+    check(sql("select held from creem_bindings"),"f","Creem wallet untouched")
 
 
 if __name__ == "__main__":
