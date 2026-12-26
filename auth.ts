@@ -1,4 +1,4 @@
-import {cookies} from "next/headers";
+import { cookies } from "next/headers";
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
 import Credentials from "next-auth/providers/credentials";
@@ -6,16 +6,29 @@ import { createClient } from "@supabase/supabase-js";
 import bcrypt from "bcryptjs";
 import { OAuth2Client } from "google-auth-library";
 
+declare module "next-auth" {
+  interface User {
+    billingVerified?: boolean;
+  }
+}
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
+  process.env.SUPABASE_SERVICE_ROLE_KEY!,
 );
 
-async function registrationMarker(){
- try{
-  const jar=await cookies()
-  if(jar.get("ltx-metrics")?.value==="yes")jar.set("ltx-created",crypto.randomUUID(),{path:"/",maxAge:300,sameSite:"lax",secure:true})
- }catch{/* Registration must not depend on analytics. */}
+async function registrationMarker() {
+  try {
+    const jar = await cookies();
+    if (jar.get("ltx-metrics")?.value === "yes")
+      jar.set("ltx-created", crypto.randomUUID(), {
+        path: "/",
+        maxAge: 300,
+        sameSite: "lax",
+        secure: true,
+      });
+  } catch {
+    /* Registration must not depend on analytics. */
+  }
 }
 export const { handlers, signIn, signOut, auth } = NextAuth({
   providers: [
@@ -36,7 +49,10 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           .eq("email", credentials.email)
           .single();
         if (!user) return null;
-        const valid = await bcrypt.compare(credentials.password as string, user.password_hash);
+        const valid = await bcrypt.compare(
+          credentials.password as string,
+          user.password_hash,
+        );
         if (!valid) return null;
         return { id: user.id, email: user.email, name: user.name };
       },
@@ -55,7 +71,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             audience: process.env.GOOGLE_CLIENT_ID,
           });
           const payload = ticket.getPayload();
-          if (!payload?.email) return null;
+          if (!payload?.email || payload.email_verified !== true) return null;
 
           const { data: existing } = await supabase
             .from("users")
@@ -79,7 +95,11 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             return { id: created.id, email: created.email, name: created.name };
           }
 
-          return { id: existing.id, email: existing.email, name: existing.name };
+          return {
+            id: existing.id,
+            email: existing.email,
+            name: existing.name,
+          };
         } catch {
           return null;
         }
@@ -95,24 +115,35 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           .eq("email", user.email!)
           .single();
         if (!data) {
-          const {error}=await supabase.from("users").insert({
+          const { error } = await supabase.from("users").insert({
             email: user.email,
             name: user.name,
             avatar_url: user.image,
             provider: "google",
           });
-          if(!error)await registrationMarker();
+          if (!error) await registrationMarker();
         }
       }
       return true;
     },
-    async session({ session }) {
+    async jwt({ token, account, profile }) {
+      if (account) {
+        token.billingVerified =
+          account.provider === "google-one-tap" ||
+          (account.provider === "google" && profile?.email_verified === true);
+      }
+      return token;
+    },
+    async session({ session, token }) {
       const { data } = await supabase
         .from("users")
         .select("id")
         .eq("email", session.user.email!)
         .single();
-      if (data) session.user.id = data.id;
+      if (data) {
+        session.user.id = String(data.id);
+        session.user.billingVerified = token.billingVerified === true;
+      }
       return session;
     },
   },

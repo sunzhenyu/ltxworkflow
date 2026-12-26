@@ -234,6 +234,43 @@ def cases(sql, migrate, client, env):
           "0", "unbalanced accounts")
 
 
+    wallet=["20261228_creem_wallet"]
+    migrate(wallet)
+    rollback=(MIGRATIONS.parent / "rollback" / (wallet[0]+".sql")).read_text()
+    sql("begin;"+rollback+"commit;", "qa_owner")
+    check(sql("select to_regclass('public.creem_bindings') is null"), "t", "empty rollback")
+    migrate(wallet)
+    reject("select * from creem_bindings", "no client binding reads", "42501", "authenticated")
+    reject("insert into reviewed_stills values(repeat('0',64),now())","no self approval","42501")
+    sql("insert into creem_bindings(owner,store,customer,account) values ('u','s','cust_1','cca_1')")
+    orders=["20261229_creem_orders"]
+    migrate(orders)
+    undo=(MIGRATIONS.parent/"rollback"/(orders[0]+".sql")).read_text()
+    sql("begin;"+undo+"commit;","qa_owner")
+    check(sql("select to_regclass('public.creem_orders') is null"), "t", "empty orders rollback")
+    migrate(orders)
+    reject("select * from creem_orders","private orders","42501","authenticated")
+    order="insert into creem_orders values(gen_random_uuid(),'ch_mock','u','cca_1','s','prod_mock',60,499,true)"
+    reject(order.replace("'u'","'other'"),"order ownership","23503")
+    sql(order)
+    reject(order,"duplicate checkout","23505")
+    reject("begin;"+undo+"commit;","protect orders","P0001","qa_owner")
+    reject(rollback,"protect existing bindings","P0001","qa_owner")
+    event="insert into creem_events values('evt','refund.created','ref','cust_1') on conflict(id) do nothing"
+    sql(event)
+    check(sql("select held from creem_bindings"),"t","refund hold")
+    sql("update creem_bindings set held=false")
+    sql(event)
+    check(sql("select held from creem_bindings"),"f","duplicate event ignored")
+    insert="""insert into generations(user_id,mode,model,resolution,duration_seconds,wallet_owner,wallet_store,
+          wallet_account,phase,credits_charged) values('mixed','i2v','fake','1080p',6,'u','s','cca_1','queued',6) returning phase"""
+    check(race(insert,insert,"wallet single flight",True),("queued","23505"),"one active job")
+    reject("update generations set status='failed' where phase='queued'","legacy refund guard","23514")
+    sql("update generations set status='failed',phase='failed',credits_charged=0 where phase='queued'")
+    check(balance("mixed"),"27|12|t","wallet job never credits legacy ledger")
+    check(sql(insert),"queued","fresh attempt after reversal")
+
+
 if __name__ == "__main__":
     root = Path(tempfile.mkdtemp(prefix="ltxpg-", dir="/tmp"))
     try:

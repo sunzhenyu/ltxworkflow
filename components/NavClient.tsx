@@ -27,12 +27,12 @@ export default function NavClient({
     submenu.some((sub) => activeHref?.startsWith(sub.href));
 
   return (
-    <>
+    <div className="@container">
       <nav className="flex items-center justify-between">
         <Logo />
 
         {/* Desktop Navigation */}
-        <div className="hidden md:flex items-center gap-6">
+        <div className="hidden @min-[1060px]:flex items-center gap-5 text-sm whitespace-nowrap">
           {links.map((l) => {
             if ("submenu" in l) {
               const isActive = isSubmenuActive(l.submenu);
@@ -40,7 +40,9 @@ export default function NavClient({
                 <div key={l.label} className="relative group">
                   <button
                     className={`transition-colors flex items-center gap-1 ${
-                      isActive ? "text-violet-400" : "text-gray-400 hover:text-gray-200"
+                      isActive
+                        ? "text-violet-400"
+                        : "text-gray-400 hover:text-gray-200"
                     }`}
                   >
                     {l.label}
@@ -127,7 +129,7 @@ export default function NavClient({
 
         {/* Mobile Menu Button */}
         <button
-          className="md:hidden text-gray-400 hover:text-gray-200 transition-colors"
+          className="@min-[1060px]:hidden text-gray-400 hover:text-gray-200 transition-colors"
           onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
           aria-label="Toggle menu"
         >
@@ -158,7 +160,7 @@ export default function NavClient({
 
       {/* Mobile Menu */}
       {mobileMenuOpen && (
-        <div className="md:hidden mt-4 bg-gray-900 rounded-lg border border-gray-800 py-2">
+        <div className="@min-[1060px]:hidden mt-4 bg-gray-900 rounded-lg border border-gray-800 py-2">
           {links.map((l) => {
             if ("submenu" in l) {
               const isActive = isSubmenuActive(l.submenu);
@@ -241,6 +243,6 @@ export default function NavClient({
           )}
         </div>
       )}
-    </>
+    </div>
   );
 }

@@ -17,6 +17,7 @@
 //   • per_megapixel models (22B):   video_size + num_frames + fps
 
 import "server-only";
+import { reviewedModel } from "./service";
 
 import {
   aspectTo22BVideoSize,
@@ -58,6 +59,8 @@ export type FalSubmitResponse = {
 
 export type FalStatusResponse = {
   status: FalQueueStatus;
+  request_id?: string;
+  error?: string | null;
   queue_position?: number;
   logs?: { message: string; timestamp?: string }[];
 };
@@ -75,13 +78,13 @@ function falKey(): string {
 }
 
 export function endpointForModel(model: ModelKey): FalI2VModel {
-  const endpoints:Record<ModelKey,FalI2VModel>={
-    "ltx-2.3-fast":"fal-ai/ltx-2.3/image-to-video/fast",
-    "ltx-2.3-22b-distilled":"fal-ai/ltx-2.3-22b/distilled/image-to-video",
-    "ltx-2.3-pro":"fal-ai/ltx-2.3/image-to-video",
-    "ltx-2.3-22b":"fal-ai/ltx-2.3-22b/image-to-video",
-    "ltx-2.5-fast":"lightricks/ltx-2.5/image-to-video/fast",
-    "ltx-2.5-pro":"lightricks/ltx-2.5/image-to-video/pro",
+  const endpoints: Record<ModelKey, FalI2VModel> = {
+    "ltx-2.3-fast": "fal-ai/ltx-2.3/image-to-video/fast",
+    "ltx-2.3-22b-distilled": "fal-ai/ltx-2.3-22b/distilled/image-to-video",
+    "ltx-2.3-pro": "fal-ai/ltx-2.3/image-to-video",
+    "ltx-2.3-22b": "fal-ai/ltx-2.3-22b/image-to-video",
+    "ltx-2.5-fast": "lightricks/ltx-2.5/image-to-video/fast",
+    "ltx-2.5-pro": "lightricks/ltx-2.5/image-to-video/pro",
   };
   return endpoints[model];
 }
@@ -110,16 +113,21 @@ export type SubmitI2VResult = {
  * model's pricing family. Returns the request_id plus the EXACT status/response
  * URLs fal wants us to use — we store those and use them verbatim later.
  */
-export async function submitI2V(params: SubmitI2VParams): Promise<SubmitI2VResult> {
+export const rejected = new Error("Job rejected");
+export async function submitI2V(
+  params: SubmitI2VParams,
+): Promise<SubmitI2VResult> {
+  if (!reviewedModel(params.model) || params.endImageUrl !== undefined)
+    throw rejected;
   const m = getModel(params.model);
   const modelId = endpointForModel(params.model);
 
   const body: Record<string, unknown> = {
     image_url: params.imageUrl,
+    enable_safety_checker: true,
     prompt: params.prompt,
     generate_audio: params.generateAudio,
   };
-  if (params.endImageUrl) body.end_image_url = params.endImageUrl;
 
   if (m.pricingType === "per_second") {
     body.duration = params.durationSeconds;
@@ -127,6 +135,8 @@ export async function submitI2V(params: SubmitI2VParams): Promise<SubmitI2VResul
     body.aspect_ratio = params.aspect;
     body.fps = params.fps;
   } else {
+    // Expansion is on by default for 22B. Keep the submitted prompt identical to the screened text.
+    body.enable_prompt_expansion = false;
     body.video_size = aspectTo22BVideoSize(params.aspect);
     body.num_frames = Math.round(params.durationSeconds * params.fps);
     body.fps = params.fps;
@@ -134,6 +144,8 @@ export async function submitI2V(params: SubmitI2VParams): Promise<SubmitI2VResul
 
   const res = await fetch(`${FAL_BASE}/${modelId}`, {
     method: "POST",
+    redirect: "error",
+    signal: AbortSignal.timeout(15000),
     headers: {
       Authorization: `Key ${falKey()}`,
       "Content-Type": "application/json",
@@ -142,12 +154,27 @@ export async function submitI2V(params: SubmitI2VParams): Promise<SubmitI2VResul
   });
 
   if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    throw new Error(`fal submit failed (${res.status}): ${text.slice(0, 500)}`);
+    if ([400, 401, 403, 404, 413, 422, 429].includes(res.status))
+      throw rejected;
+    throw Error("Unconfirmed submission");
   }
   const data = (await res.json()) as FalSubmitResponse;
-  if (!data.request_id || !data.status_url || !data.response_url) {
-    console.error("[fal] submit response missing expected fields:", data);
+  if (
+    typeof data.request_id !== "string" ||
+    !/^[A-Za-z0-9_-]{1,160}$/.test(data.request_id) ||
+    ![data.status_url, data.response_url].every((url, i) => {
+      if (typeof url !== "string") return false;
+      const parsed = new URL(url);
+      return (
+        parsed.origin === FAL_BASE &&
+        !parsed.username &&
+        !parsed.password &&
+        parsed.pathname.endsWith(
+          "/requests/" + data.request_id + (i === 0 ? "/status" : ""),
+        )
+      );
+    })
+  ) {
     throw new Error("fal submit returned incomplete payload");
   }
   return {
@@ -168,18 +195,25 @@ export async function submitI2V(params: SubmitI2VParams): Promise<SubmitI2VResul
  *     the generation failed, and refund. Documented by fal: 422 is not retryable.
  *   - `transient` → 5xx or network failure that may recover on the next poll.
  */
-export async function getStatusByUrl(statusUrl: string): Promise<StatusFetchResult> {
+export async function getStatusByUrl(
+  statusUrl: string,
+): Promise<StatusFetchResult> {
   let res: Response;
   try {
+    if (new URL(statusUrl).origin !== FAL_BASE)
+      throw Error("Invalid queue URL");
     res = await fetch(statusUrl, {
       headers: { Authorization: `Key ${falKey()}` },
       cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(8000),
     });
   } catch (err) {
     return {
       kind: "transient",
       httpStatus: 0,
-      message: err instanceof Error ? err.message : "network error contacting fal",
+      message:
+        err instanceof Error ? err.message : "network error contacting fal",
     };
   }
 
@@ -210,7 +244,11 @@ function extractFalErrorMessage(body: string): string | null {
     if (typeof detail === "string") return detail;
     if (Array.isArray(detail)) {
       const parts = detail
-        .map((d) => (d && typeof d === "object" && "msg" in d ? String((d as { msg: unknown }).msg) : null))
+        .map((d) =>
+          d && typeof d === "object" && "msg" in d
+            ? String((d as { msg: unknown }).msg)
+            : null,
+        )
         .filter((s): s is string => !!s);
       if (parts.length) return parts.join(" | ");
     }
@@ -232,18 +270,25 @@ export type ResultFetchResult =
  * Categorizes 4xx as fatal (e.g. 422 content-moderation rejection surfacing
  * on response_url) so the caller can mark the job failed.
  */
-export async function getResultByUrl(responseUrl: string): Promise<ResultFetchResult> {
+export async function getResultByUrl(
+  responseUrl: string,
+): Promise<ResultFetchResult> {
   let res: Response;
   try {
+    if (new URL(responseUrl).origin !== FAL_BASE)
+      throw Error("Invalid queue URL");
     res = await fetch(responseUrl, {
       headers: { Authorization: `Key ${falKey()}` },
       cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(8000),
     });
   } catch (err) {
     return {
       kind: "transient",
       httpStatus: 0,
-      message: err instanceof Error ? err.message : "network error contacting fal",
+      message:
+        err instanceof Error ? err.message : "network error contacting fal",
     };
   }
 

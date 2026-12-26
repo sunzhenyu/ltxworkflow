@@ -1,5 +1,7 @@
 "use client";
 
+import SupportEmail from "@/components/SupportEmail";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
@@ -11,7 +13,7 @@ import {
   getModel,
   isAspectSupported,
   isResolutionSupported,
-  MODELS,
+  MODELS as allModels,
   resolutionsForModel,
   type AspectRatio,
   type Duration,
@@ -35,7 +37,7 @@ type UiStatus = "idle" | "submitting" | "running" | "completed" | "failed";
 
 // Default to the cheapest model — MODELS is ordered by credit cost ascending,
 // so the first entry is always the lowest-cost option.
-const DEFAULT_MODEL: ModelKey = MODELS[0].key;
+const DEFAULT_MODEL: ModelKey = "ltx-2.3-fast";
 const DEFAULT_RES: Resolution = "1080p";
 const DEFAULT_DURATION: Duration = 6;
 const DEFAULT_ASPECT: AspectRatio = "auto";
@@ -69,14 +71,18 @@ type HistoryItem = {
 };
 
 export default function Generator({
+  allowedModels,
   quotes,
   initialBalance,
   enabled,
+  showAttempt,
   sales,
 }: {
   quotes: Quotes;
+  allowedModels: ModelKey[];
   initialBalance: number | null;
   enabled: boolean;
+  showAttempt: boolean;
   sales: boolean;
 }) {
   const { data: session } = useSession();
@@ -84,6 +90,7 @@ export default function Generator({
   const router = useRouter();
 
   // Account state
+  const pendingKey = useRef<string | null>(null);
   const [balance, setBalance] = useState(initialBalance ?? 0);
 
   // Form state
@@ -141,25 +148,28 @@ export default function Generator({
     prompt.trim().length > 0;
 
   // ── Side effects ────────────────────────────────────────────────────────
-  const refreshHistory = useCallback(async (signal?: AbortSignal) => {
-    if (!isAuthed) return;
-    try {
-      const res = await fetch("/api/generations?limit=20", {
-        signal,
-        cache: "no-store",
-      });
-      if (!res.ok) throw Error();
-      const data: { items: HistoryItem[] } = await res.json();
-      if (signal?.aborted) return;
-      setHistory(data.items ?? []);
-      setHistoryError(false);
-      setHistoryLoaded(true);
-    } catch {
-      if (signal?.aborted) return;
-      setHistoryLoaded(true);
-      setHistoryError(true);
-    }
-  }, [isAuthed]);
+  const refreshHistory = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!isAuthed) return;
+      try {
+        const res = await fetch("/api/generations?limit=20", {
+          signal,
+          cache: "no-store",
+        });
+        if (!res.ok) throw Error();
+        const data: { items: HistoryItem[] } = await res.json();
+        if (signal?.aborted) return;
+        setHistory(data.items ?? []);
+        setHistoryError(false);
+        setHistoryLoaded(true);
+      } catch {
+        if (signal?.aborted) return;
+        setHistoryLoaded(true);
+        setHistoryError(true);
+      }
+    },
+    [isAuthed],
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -212,7 +222,7 @@ export default function Generator({
         return;
       }
       if (
-        !MODELS.some((m) => m.key === d.model) ||
+        !allowedModels.includes(d.model) ||
         !ALLOWED_DURATIONS.includes(d.duration) ||
         typeof d.prompt !== "string" ||
         !isResolutionSupported(d.model, d.resolution) ||
@@ -230,7 +240,7 @@ export default function Generator({
         setGenerateAudio(d.generateAudio);
       });
     } catch {}
-  }, [enabled, session?.user?.email]);
+  }, [enabled, session?.user?.email, allowedModels]);
   useEffect(() => {
     if (!enabled || !isAuthed) return;
     track("quote_view", { model, credits: cost }, model + "-" + cost);
@@ -253,10 +263,7 @@ export default function Generator({
   useEffect(() => {
     if (!genId || status !== "running") return;
 
-    // Client-side watchdog: stop polling and surface failure after this many
-    // seconds. Matches the server-side watchdog in /api/generate/[id]; the
-    // server will refund. Without this, a bug or unreachable backend would
-    // leave the button stuck on "Generating…" indefinitely.
+    // A timeout is not evidence of provider failure.
     const MAX_POLL_SECONDS = 600;
     const pollStartedAt = Date.now();
 
@@ -265,7 +272,7 @@ export default function Generator({
       if (Date.now() - pollStartedAt > MAX_POLL_SECONDS * 1000) {
         if (cancelled) return;
         setErrorMsg(
-          "Generation took longer than 10 minutes. We've stopped waiting — if credits were charged, they'll be refunded automatically.",
+          "Still unconfirmed. Check history or contact support before retrying.",
         );
         setStatus("failed");
         refreshBalance();
@@ -349,9 +356,16 @@ export default function Generator({
     startedAtRef.current = Date.now();
 
     try {
+      const storageKey = "ltx-pending-" + session?.user?.id;
+      pendingKey.current ??=
+        sessionStorage.getItem(storageKey) || crypto.randomUUID();
+      sessionStorage.setItem(storageKey, pendingKey.current);
       const res = await fetch("/api/generate", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": pendingKey.current,
+        },
         body: JSON.stringify({
           mode: "i2v",
           model,
@@ -365,7 +379,13 @@ export default function Generator({
         }),
       });
       const data = await res.json();
+      if (res.status < 500) {
+        pendingKey.current = null;
+        sessionStorage.removeItem(storageKey);
+      }
       if (!res.ok) {
+        refreshBalance();
+        refreshHistory();
         track(
           res.status === 402 ? "insufficient_balance" : "submission_failed",
           { model },
@@ -374,12 +394,20 @@ export default function Generator({
       }
       track("clip_submitted", {}, data.id);
       setGenId(data.id);
-      if (typeof data.balanceAfter === "number") setBalance(data.balanceAfter);
+      refreshBalance();
       setStatus("running");
       refreshHistory();
     } catch (err) {
       setStatus("failed");
-      setErrorMsg(err instanceof Error ? err.message : "Submission failed");
+      setErrorMsg(
+        pendingKey.current
+          ? "Submission unconfirmed. Check history or contact support with job reference " +
+              pendingKey.current +
+              " before retrying."
+          : err instanceof Error
+            ? err.message
+            : "Submission failed",
+      );
     }
   }
 
@@ -395,6 +423,7 @@ export default function Generator({
   // ── Render ──────────────────────────────────────────────────────────────
   return (
     <div className="space-y-8">
+      {!enabled && isAuthed && showAttempt && <GenerationNotice />}
       {!enabled && isAuthed && initialBalance !== null && (
         <p>Balance · {balance} credits</p>
       )}
@@ -531,6 +560,7 @@ export default function Generator({
             {/* Model + submit footer */}
             <div className="border-t border-gray-800 pt-4 space-y-4">
               <ModelSelector
+                allowedModels={allowedModels}
                 model={model}
                 setModel={selectModel}
                 cost={cost}
@@ -543,7 +573,11 @@ export default function Generator({
               <div className="flex justify-end gap-3 items-center">
                 <button
                   type="button"
-                  onClick={resetForAnother}
+                  onClick={() => {
+                    resetForAnother();
+                    setPrompt("");
+                    setImageUrl("");
+                  }}
                   disabled={formDisabled}
                   className="text-sm text-gray-400 hover:text-gray-200 transition-colors disabled:opacity-30"
                 >
@@ -583,9 +617,10 @@ export default function Generator({
 
           {(status === "running" || status === "submitting") && (
             <div className="bg-violet-900/20 border border-violet-700/50 rounded-xl p-5 text-sm text-gray-300 text-center space-y-1">
-              <p>Generating your video — typically 30–90 seconds.</p>
+              <p>Checking your request or waiting for a video.</p>
               <p className="text-xs text-gray-500">
-                Don&apos;t close this tab.
+                Keep this tab open for updates. Check history before
+                resubmitting.
               </p>
             </div>
           )}
@@ -701,6 +736,32 @@ export default function Generator({
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+function GenerationNotice() {
+  const [attempted, setAttempted] = useState(false);
+  return (
+    <section className="space-y-4 rounded-xl border border-violet-900 p-5">
+      <button
+        type="button"
+        className="rounded-lg bg-violet-700 px-5 py-3 font-semibold text-white hover:bg-violet-600"
+        onClick={() => setAttempted(true)}
+      >
+        Generate video
+      </button>
+      <div role="status" className="text-violet-100 empty:hidden">
+        {attempted && (
+          <p>
+            We’re getting video generation ready. Thanks for your patience. Your
+            credits are safe. No credits were deducted.
+          </p>
+        )}
+      </div>
+      <p className="text-sm text-gray-300">
+        Support and refund requests · <SupportEmail />
+      </p>
+    </section>
+  );
+}
+
 // Image tile (upload-only, no URL paste)
 // ─────────────────────────────────────────────────────────────────────────────
 function ImageTile({
@@ -759,7 +820,7 @@ function ImageTile({
       )}
       <input
         type="file"
-        accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+        accept="image/jpeg,image/png"
         className="hidden"
         disabled={disabled}
         onChange={onChange}
@@ -873,6 +934,7 @@ async function downloadVideo(url: string, filename = "ltx-2.3-video.mp4") {
 // Model selector — collapsed shows current model + cost; expanded shows all variants.
 // ─────────────────────────────────────────────────────────────────────────────
 function ModelSelector({
+  allowedModels,
   model,
   setModel,
   cost,
@@ -882,6 +944,7 @@ function ModelSelector({
   aspect,
 }: {
   model: ModelKey;
+  allowedModels: ModelKey[];
   setModel: (k: ModelKey) => void;
   cost: number;
   durationSeconds: Duration;
@@ -926,64 +989,66 @@ function ModelSelector({
 
       {open && (
         <div className="mt-2 space-y-1.5">
-          {MODELS.map((m) => {
-            const selected = m.key === model;
-            // Cost preview uses the aspect/resolution the caller already
-            // picked, falling back to a supported value if this option
-            // doesn't allow it (e.g. 2160p selected but option is LTX 2.5 Pro).
-            const previewAspect = isAspectSupported(m.key, aspect)
-              ? aspect
-              : "auto";
-            const previewResolution = isResolutionSupported(m.key, resolution)
-              ? resolution
-              : resolutionsForModel(m.key)[0];
-            const optionCost =
-              quotes[
-                quoteKey(
-                  m.key,
-                  durationSeconds,
-                  previewResolution,
-                  previewAspect,
-                )
-              ];
-            return (
-              <button
-                type="button"
-                key={m.key}
-                onClick={() => {
-                  setModel(m.key);
-                  setOpen(false);
-                }}
-                className={`w-full text-left px-4 py-2.5 rounded-lg border transition-colors flex items-center justify-between gap-3 ${
-                  selected
-                    ? "border-violet-500 bg-violet-900/20"
-                    : "border-gray-800 bg-gray-950 hover:bg-gray-900"
-                }`}
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-sm font-semibold text-white">
-                      {m.label}
-                    </span>
-                    {m.badge && (
-                      <span className="text-[10px] bg-amber-600/40 text-amber-200 px-1.5 py-0.5 rounded">
-                        {m.badge}
+          {allModels
+            .filter((m) => allowedModels.includes(m.key))
+            .map((m) => {
+              const selected = m.key === model;
+              // Cost preview uses the aspect/resolution the caller already
+              // picked, falling back to a supported value if this option
+              // doesn't allow it (e.g. 2160p selected but option is LTX 2.5 Pro).
+              const previewAspect = isAspectSupported(m.key, aspect)
+                ? aspect
+                : "auto";
+              const previewResolution = isResolutionSupported(m.key, resolution)
+                ? resolution
+                : resolutionsForModel(m.key)[0];
+              const optionCost =
+                quotes[
+                  quoteKey(
+                    m.key,
+                    durationSeconds,
+                    previewResolution,
+                    previewAspect,
+                  )
+                ];
+              return (
+                <button
+                  type="button"
+                  key={m.key}
+                  onClick={() => {
+                    setModel(m.key);
+                    setOpen(false);
+                  }}
+                  className={`w-full text-left px-4 py-2.5 rounded-lg border transition-colors flex items-center justify-between gap-3 ${
+                    selected
+                      ? "border-violet-500 bg-violet-900/20"
+                      : "border-gray-800 bg-gray-950 hover:bg-gray-900"
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-semibold text-white">
+                        {m.label}
                       </span>
-                    )}
+                      {m.badge && (
+                        <span className="text-[10px] bg-amber-600/40 text-amber-200 px-1.5 py-0.5 rounded">
+                          {m.badge}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-gray-500 mt-0.5">
+                      {m.shortDescription}
+                    </p>
                   </div>
-                  <p className="text-xs text-gray-500 mt-0.5">
-                    {m.shortDescription}
-                  </p>
-                </div>
-                <div className="text-right shrink-0">
-                  <div className="text-sm font-bold text-violet-300">
-                    {optionCost}
+                  <div className="text-right shrink-0">
+                    <div className="text-sm font-bold text-violet-300">
+                      {optionCost}
+                    </div>
+                    <div className="text-[10px] text-gray-500">credits</div>
                   </div>
-                  <div className="text-[10px] text-gray-500">credits</div>
-                </div>
-              </button>
-            );
-          })}
+                </button>
+              );
+            })}
         </div>
       )}
     </div>
@@ -991,7 +1056,7 @@ function ModelSelector({
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Suggestions panel — list of generated prompt candidates.
+// Signed-in history
 // ─────────────────────────────────────────────────────────────────────────────
 function HistoryRow({ item }: { item: HistoryItem }) {
   const [expanded, setExpanded] = useState(false);
@@ -1018,6 +1083,9 @@ function HistoryRow({ item }: { item: HistoryItem }) {
               {new Date(item.createdAt).toLocaleString()}
             </span>
           </div>
+          <p className="break-all text-xs text-gray-400">
+            Job reference · {item.id}
+          </p>
           {item.prompt && (
             <p className="text-xs text-gray-300 line-clamp-2 break-words">
               {item.prompt}
@@ -1042,7 +1110,7 @@ function HistoryRow({ item }: { item: HistoryItem }) {
               <span className="text-amber-400">Link expired</span>
             )}
             {item.errorMessage && (
-              <span className="text-red-400 line-clamp-1">
+              <span className="text-red-400 break-words">
                 {item.errorMessage}
               </span>
             )}

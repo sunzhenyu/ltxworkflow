@@ -44,7 +44,6 @@ export const MODELS: ModelInfo[] = [
     shortDescription:
       "22B model, distilled — premium quality at moderate cost.",
     pricingType: "per_megapixel",
-    badge: "New",
   },
   {
     key: "ltx-2.3-pro",
@@ -57,7 +56,6 @@ export const MODELS: ModelInfo[] = [
     label: "LTX 2.3 22B Full",
     shortDescription: "Full 22B weights — highest fidelity, highest cost.",
     pricingType: "per_megapixel",
-    badge: "New",
   },
   {
     key: "ltx-2.5-fast",
@@ -65,7 +63,6 @@ export const MODELS: ModelInfo[] = [
     shortDescription:
       "Latest generation — native audio, sharper motion, up to 4K.",
     pricingType: "per_second",
-    badge: "New",
   },
   {
     key: "ltx-2.5-pro",
@@ -73,7 +70,6 @@ export const MODELS: ModelInfo[] = [
     shortDescription:
       "Latest generation, quality-optimized. Slower, highest fidelity.",
     pricingType: "per_second",
-    badge: "New",
   },
 ];
 

@@ -9,11 +9,11 @@ import { useSession } from "next-auth/react";
 // after hydration.
 export default function PricingBalanceBanner() {
   const { status } = useSession();
+  const [wallet, setWallet] = useState<number | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
 
   useEffect(() => {
     if (status !== "authenticated") {
-
       return;
     }
     let cancelled = false;
@@ -21,6 +21,7 @@ export default function PricingBalanceBanner() {
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (cancelled || !data) return;
+        setWallet(data.paidBalance);
         if (typeof data.balance === "number") setBalance(data.balance);
       })
       .catch(() => {});
@@ -29,15 +30,19 @@ export default function PricingBalanceBanner() {
     };
   }, [status]);
 
-  if (status!=="authenticated" || balance === null) return null;
+  if (status !== "authenticated") return null;
   return (
     <p className="text-sm text-emerald-300">
-      You currently have <strong>{balance}</strong>{" "}
+      Generation wallet · {wallet ?? "unavailable"}. Legacy record (read-only) ·{" "}
+      <strong>{balance ?? "unavailable"}</strong>{" "}
       {balance === 1 ? "credit" : "credits"}.{" "}
       <Link href="/generate" className="underline hover:text-emerald-200">
-        View history
+        View generation history
       </Link>
-      .
+      {" · "}
+      <a className="underline" href="/pricing#orders">
+        Orders and refund help
+      </a>
     </p>
   );
 }

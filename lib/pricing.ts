@@ -1,10 +1,4 @@
-// Central pricing/tier config. Each tier maps a Creem product (env-driven) to
-// a credit grant. A tier with an unset env var is automatically hidden from the
-// /pricing page and is not granted credits by the webhook (defense in depth).
-//
-// All pricing assumes 1 credit = 1 second of LTX 2.3 Fast at 1080p ≈ $0.04 fal cost.
-// Subscription tiers grant once per verified paid period. One-time packs grant on `checkout.completed`.
-
+// Creem delivers generation credits automatically on payment and renewal.
 export type TierType = "subscription" | "one_time";
 
 export type PricingTier = {
@@ -20,13 +14,11 @@ export type PricingTier = {
   creemProductId: string | undefined;
   highlight?: boolean;
   badge?: string;
-  /** true = webhook-only tier, not shown on /pricing page */
+  /** true = legacy tier, not shown on /pricing page */
   hidden?: boolean;
 };
 
-const tier = (
-  partial: Omit<PricingTier, "approxClips">,
-): PricingTier => ({
+const tier = (partial: Omit<PricingTier, "approxClips">): PricingTier => ({
   ...partial,
   approxClips: Math.floor(partial.credits / 6),
 });
@@ -65,7 +57,7 @@ export const PRICING_TIERS: PricingTier[] = [
     cadence: "monthly",
     creemProductId: process.env.NEXT_PUBLIC_CREEM_STUDIO_ID,
   }),
-  // ── Lifetime access (legacy, webhook-only — not shown on pricing page) ──
+  // ── Lifetime access (legacy, legacy — not shown on pricing page) ──
   tier({
     id: "lifetime",
     type: "one_time",
@@ -127,13 +119,17 @@ export function oneTimeTiers(): PricingTier[] {
   return PRICING_TIERS.filter((t) => t.type === "one_time" && !t.hidden);
 }
 
-/** Subset that has a Creem product id wired in env — used for webhook validation. */
+/** Subset that has a Creem product id wired in env — used for display. */
 export function activeSubscriptionTiers(): PricingTier[] {
-  return PRICING_TIERS.filter((t) => t.type === "subscription" && !!t.creemProductId);
+  return PRICING_TIERS.filter(
+    (t) => t.type === "subscription" && !!t.creemProductId,
+  );
 }
 
 export function activeOneTimeTiers(): PricingTier[] {
-  return PRICING_TIERS.filter((t) => t.type === "one_time" && !!t.creemProductId);
+  return PRICING_TIERS.filter(
+    (t) => t.type === "one_time" && !!t.creemProductId,
+  );
 }
 
 export function pricePerCredit(t: PricingTier): number {

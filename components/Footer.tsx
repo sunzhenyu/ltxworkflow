@@ -1,14 +1,14 @@
 import Link from "next/link";
 
-export default function Footer() {
+export default function Footer({ localOnly = false }: { localOnly?: boolean }) {
   return (
     <footer className="border-t border-gray-800 pt-8 pb-4 text-sm text-gray-500 space-y-4">
       <p>
         <Link className="text-violet-300" href="/workflows">LTX 2.5 and 2.3 local workflows</Link> · <a href="/workflow-checker">Check JSON</a> · <Link href="/generate">Online status and history</Link> · <Link href="/pricing">Manage billing</Link>
       </p>
 
-      {/* Featured Badges Marquee */}
-      <div className="relative overflow-hidden py-4">
+      {/* Account, policy and local tool pages do not request third-party badges. */}
+      {!localOnly && <div className="relative overflow-hidden py-4">
         <div className="flex gap-6 animate-marquee">
           <a href="https://www.producthunt.com/products/ltx-workflow" target="_blank" rel="noopener noreferrer" className="flex-shrink-0">
             <img src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=ltx-workflow&theme=dark" alt="Featured on Product Hunt" className="h-[54px] w-auto block" />
@@ -60,13 +60,14 @@ export default function Footer() {
             <img src="https://futuretools.io/_next/image?url=%2Flogo%402x.png&w=64&q=75&dpl=dpl_4cALsf7ySXmctGdvC7T5DdTzupW6" alt="Listed on Future Tools" className="h-[54px] w-auto block" />
           </a>
         </div>
-      </div>
+      </div>}
 
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-600">
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-400">
         <Link href="/contact" className="hover:text-gray-400 transition-colors">Contact</Link>
         <Link href="/feedback" className="hover:text-gray-400 transition-colors">Feedback</Link>
         <Link href="/changelog" className="hover:text-gray-400 transition-colors">Changelog</Link>
         <Link href="/privacy" className="hover:text-gray-400 transition-colors">Privacy Policy</Link>
+        <Link className="text-violet-300" href="/aup">Acceptable Use Policy</Link>
         <Link href="/terms" className="hover:text-gray-400 transition-colors">Terms of Service</Link>
       </div>
 

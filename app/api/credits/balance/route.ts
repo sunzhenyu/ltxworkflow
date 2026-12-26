@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { ledgerReady } from "@/lib/service";
-import { getBalance, getPaidBalance, WELCOME_CREDITS } from "@/lib/credits";
+import { billingReady } from "@/lib/service";
+import { available } from "@/lib/creem";
+import { getBalance, WELCOME_CREDITS } from "@/lib/credits";
 
 // GET /api/credits/balance — returns the current user's credit balance.
 // Read only.
@@ -20,15 +21,17 @@ export async function GET() {
   }
 
   try {
-    const balance = await getBalance(session.user.email);
+    const balance = await getBalance(session.user.email).catch(() => null);
     return NextResponse.json({
       balance,
-      paidBalance: ledgerReady() ? await getPaidBalance(session.user.email) : 0,
+      paidBalance:
+        billingReady() && session.user.billingVerified
+          ? await available(session).catch(() => null)
+          : null,
       signedIn: true,
       welcomeAmount: WELCOME_CREDITS,
     });
-  } catch (e) {
-    console.error("[credits/balance] error:", e);
+  } catch {
     return NextResponse.json(
       { error: "Failed to fetch balance", balance: 0 },
       { status: 500 },

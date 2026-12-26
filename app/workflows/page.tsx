@@ -161,7 +161,7 @@ export default function WorkflowsPage() {
         </Link>
       </div>
 
-      <Footer />
+      <Footer localOnly />
     </main>
   );
 }

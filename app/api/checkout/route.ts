@@ -1,65 +1,71 @@
 import { findTierByProductId } from "@/lib/pricing";
-import { checkout, paused } from "@/lib/service";
-import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@/auth';
+import { reviewAllowed, checkout, paused } from "@/lib/service";
+import {
+  api,
+  binding,
+  check,
+  principal,
+  product,
+  db,
+  store,
+  safeId,
+  redirectToCreem,
+  site,
+} from "@/lib/creem";
+import { auth } from "@/auth";
 
-export async function GET(request: NextRequest) {
+export async function POST(req: Request) {
   if (!checkout()) return paused();
-  const apiKey = process.env.CREEM_API_KEY;
-  const productId = request.nextUrl.searchParams.get('productId');
-
-  if (!apiKey) {
-    return NextResponse.json({ error: 'CREEM_API_KEY not configured' }, { status: 500 });
-  }
-
-  const tier = findTierByProductId(productId);
-  if (!productId || !tier || tier.hidden) {
-    return NextResponse.json({ error: 'productId is required' }, { status: 400 });
-  }
-
-  // Require sign-in BEFORE going to Creem. Without this we'd have no way to
-  // tie a paid checkout back to a user: the webhook only knows what Creem
-  // gives us (customer_email + metadata), so the user must hit checkout from
-  // an authenticated session and we must lock the email to their account.
-  const session = await auth();
-  if (!session?.user?.email) {
-    const origin = request.nextUrl.origin;
-    const callback = encodeURIComponent(`/checkout?productId=${productId}`);
-    return NextResponse.redirect(`${origin}/sign-in?callbackUrl=${callback}`);
-  }
-  const userEmail = session.user.email;
-
+  if (req.headers.get("origin") !== site)
+    return new Response(null, { status: 403 });
+  const id = new URL(req.url).searchParams.get("productId");
+  const tier = findTierByProductId(id);
+  if (!tier || tier.hidden || tier.type !== "one_time")
+    return new Response(null, { status: 400 });
+  const user = principal(await auth());
+  if (!user)
+    return Response.redirect(
+      site +
+        "/sign-in?callbackUrl=" +
+        encodeURIComponent("/checkout?productId=" + id),
+      303,
+    );
+  if (!id || !reviewAllowed(user.id, id)) return paused();
   try {
-    const response = await fetch('https://api.creem.io/v1/checkouts', {
-      method: 'POST',
-      headers: {
-        'X-API-Key': apiKey,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        product_id: productId,
-        customer: { email: userEmail },
-        metadata: { user_email: userEmail },
-        success_url: `${process.env.NEXT_PUBLIC_APP_URL || 'https://ltxworkflow.com'}/success`,
-      }),
+    await product(tier);
+    check(checkout() && reviewAllowed(user.id, id));
+    const row = await binding(user, true);
+    check(row && checkout() && reviewAllowed(user.id, id));
+    const request_id = crypto.randomUUID();
+    const session = await api("checkouts", {
+      request_id,
+      product_id: id,
+      customer: { id: row.customer },
+      success_url: site + "/success?request=" + request_id,
+      metadata: { referenceId: user.id },
     });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      return NextResponse.json({ error: 'Failed to create checkout' }, { status: response.status });
-    }
-
-    const checkoutUrl = data.checkout_url || data.url || data.redirect_url;
-    if (checkoutUrl) {
-      return NextResponse.redirect(checkoutUrl);
-    }
-
-    return NextResponse.json({error:"Checkout unavailable"},{status:502});
+    check(
+      session.mode === "prod" &&
+        safeId(session.id) &&
+        session.request_id === request_id &&
+        (session.customer?.id ?? session.customer) === row.customer &&
+        (session.product?.id ?? session.product) === id,
+    );
+    const redirect = redirectToCreem(session.checkout_url);
+    const saved = await db.from("creem_orders").insert({
+      request_id,
+      checkout_id: session.id,
+      owner: user.id,
+      account: row.account,
+      store,
+      product: id,
+      credits: tier.credits,
+      cents: Math.round(tier.priceUsd * 100),
+      deferred_ack: false,
+    });
+    check(!saved.error && checkout() && reviewAllowed(user.id, id));
+    return redirect;
   } catch {
-    return NextResponse.json({
-      error: 'Failed to create checkout',
-
-    }, { status: 500 });
+    return paused();
   }
 }

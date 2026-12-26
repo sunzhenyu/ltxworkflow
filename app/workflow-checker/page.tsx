@@ -8,18 +8,22 @@ export const metadata = {
 };
 export default function Page() {
   return (
-    <main className="max-w-5xl mx-auto p-5 space-y-6">
-      <Nav activeHref="/workflow-checker" />
-      <h1 className="text-3xl font-bold">ComfyUI Workflow Checker</h1>
-      <p>
-        Check a UI or API graph in this tab. No upload, execution or disk scan.
-        Only open trusted graphs in ComfyUI. Remove secrets before sharing
-        files.
-      </p>
-      <Checker />
-      <a href="/workflows" className="text-violet-300">
-        Browse local workflows →
-      </a>
-    </main>
+    <>
+      <header className="mx-auto max-w-6xl px-4 pt-8">
+        <Nav activeHref="/workflow-checker" />
+      </header>
+      <main className="max-w-5xl mx-auto p-5 space-y-6">
+        <h1 className="text-3xl font-bold">ComfyUI Workflow Checker</h1>
+        <p>
+          Check a UI or API graph in this tab. No upload, execution or disk
+          scan. Only open trusted graphs in ComfyUI. Remove secrets before
+          sharing files.
+        </p>
+        <Checker />
+        <a href="/workflows" className="text-violet-300">
+          Browse local workflows →
+        </a>
+      </main>
+    </>
   );
 }
