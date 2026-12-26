@@ -2280,3 +2280,270 @@ test("Waffo domain verification file exists with exact token and pause banner is
     );
   }
 });
+
+test("Waffo checkout emits redacted diagnostic logs and redirects browser forms with 303 while preserving API status codes", async () => {
+  const sdk = resolve("@waffo/pancake-ts");
+  const crypto = resolve("node:crypto");
+  const keys = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const pem = keys.privateKey.export({ type: "pkcs8", format: "pem" });
+  const id = "g".repeat(22);
+  const cfg = {
+    WAFFO_MODE: "prod",
+    WAFFO_PROD_MERCHANT_ID: "MER_" + id,
+    WAFFO_PROD_STORE_ID: "STO_" + id,
+    WAFFO_PROD_PRIVATE_KEY: pem,
+    WAFFO_PROD_PACK_60: "PROD_" + id,
+    WAFFO_PROD_PACK_200: "PROD_" + "h".repeat(22),
+    WAFFO_PROD_PACK_600: "PROD_" + "i".repeat(22),
+    WAFFO_PROD_SALES: "enabled",
+    WAFFO_PROD_GENERATION: "enabled",
+    LTX_NEW_SALES: "enabled",
+    LTX_PAID_ONLINE: "enabled",
+    FAL_KEY: "fal_mock_key",
+    LTX_SWEEP_SECRET: "s".repeat(32),
+    AUTH_SECRET: "qa",
+    GOOGLE_CLIENT_ID: "qa",
+    GOOGLE_CLIENT_SECRET: "qa",
+    NEXT_PUBLIC_SUPABASE_URL: "mock",
+    SUPABASE_SERVICE_ROLE_KEY: "mock",
+  };
+
+  let failMode = "waffo-403";
+  let currentUser = {
+    id: "buyer_42",
+    email: "secret-buyer@example.invalid",
+    billingVerified: true,
+  };
+  const mocked = {
+    from(table) {
+      return {
+        select() {
+          return this;
+        },
+        match() {
+          return this;
+        },
+        maybeSingle() {
+          return { data: { balance: 0, reserved: 0 } };
+        },
+        insert() {
+          if (failMode === "insert-error") {
+            return {
+              error: {
+                code: "23505",
+                message: "duplicate key for secret-buyer@example.invalid",
+              },
+            };
+          }
+          return {};
+        },
+        update() {
+          return this;
+        },
+        is() {
+          return this;
+        },
+        single() {
+          return { data: { ref: "ok" } };
+        },
+      };
+    },
+  };
+  const network = async (url) => {
+    if (url === "https://api.waffo.ai/v1/graphql") {
+      return Response.json({
+        data: {
+          onetimeProducts: [
+            { id: cfg.WAFFO_PROD_PACK_60, hasProdVersion: true },
+            { id: cfg.WAFFO_PROD_PACK_200, hasProdVersion: true },
+            { id: cfg.WAFFO_PROD_PACK_600, hasProdVersion: true },
+          ],
+        },
+      });
+    }
+    if (failMode === "waffo-403") {
+      return new Response(
+        JSON.stringify({
+          code: "STORE_NOT_APPROVED",
+          message:
+            "Checkout blocked for secret-buyer@example.invalid at https://checkout.waffo.ai/secret-token " +
+            "x".repeat(300),
+        }),
+        { status: 403 },
+      );
+    }
+    if (failMode === "bad-url") {
+      return Response.json({
+        data: {
+          sessionId: "cs_bad",
+          checkoutUrl: "https://unexpected.waffo.ai/checkout/cs_bad?token=secret123",
+          expiresAt: new Date(Date.now() + 100000).toISOString(),
+        },
+      });
+    }
+    throw new Error("unexpected");
+  };
+
+  const w = load(
+    "lib/waffo.ts",
+    {
+      "node:crypto": crypto,
+      "server-only": {},
+      "./pricing": pricing,
+      "./creem": {
+        ...contract,
+        db: mocked,
+        site: "https://ltxworkflow.com",
+        principal: (s) => (s?.user?.billingVerified ? s.user : null),
+      },
+      "@waffo/pancake-ts": sdk,
+    },
+    network,
+    cfg,
+  );
+  const handler = load(
+    "app/api/checkout/waffo/route.ts",
+    {
+      "@/auth": { auth: async () => ({ user: currentUser }) },
+      "@/lib/creem": {
+        site: "https://ltxworkflow.com",
+        principal: (s) => (s?.user?.billingVerified ? s.user : null),
+      },
+      "@/lib/service": service,
+      "@/lib/waffo": w,
+    },
+    network,
+    cfg,
+  );
+
+  const logs = [];
+  const origError = console.error;
+  console.error = (...args) => logs.push(args);
+  try {
+    const makeReq = (headers, formOverrides = {}) => {
+      const fd = new FormData();
+      fd.set("tier", formOverrides.tier ?? "pack-small");
+      fd.set("mode", formOverrides.mode ?? "prod");
+      fd.set("ref", formOverrides.ref ?? crypto.randomUUID());
+      return new Request("https://ltxworkflow.com/api/checkout/waffo", {
+        method: "POST",
+        headers: { origin: "https://ltxworkflow.com", ...headers },
+        body: fd,
+      });
+    };
+
+    // 1. Browser form failure on Waffo API 403 -> 303 redirect + redacted log
+    failMode = "waffo-403";
+    const browserRes = await handler.POST(
+      makeReq({
+        accept: "text/html,application/xhtml+xml",
+        "sec-fetch-dest": "document",
+      }),
+    );
+    assert.equal(browserRes.status, 303);
+    assert.equal(
+      browserRes.headers.get("location"),
+      "https://ltxworkflow.com/pricing?waffo_error=unavailable#packs",
+    );
+    assert.equal(browserRes.headers.get("cache-control"), "no-store");
+    assert.equal(browserRes.headers.get("referrer-policy"), "no-referrer");
+
+    const apiLog = logs.find(
+      ([tag, meta]) => tag === "[waffo.checkout]" && meta?.stage === "waffo_api",
+    );
+    assert.ok(apiLog, "expected [waffo.checkout] waffo_api log");
+    assert.equal(apiLog[1].status, 403);
+    assert.equal(apiLog[1].code, "STORE_NOT_APPROVED");
+    assert.ok(apiLog[1].detail.length <= 200);
+    const serializedAll = JSON.stringify(logs);
+    assert.ok(!serializedAll.includes("secret-buyer@example.invalid"));
+    assert.ok(!serializedAll.includes("https://checkout.waffo.ai/secret-token"));
+    assert.ok(!serializedAll.includes("BEGIN PRIVATE KEY"));
+
+    // 2. Non-browser JSON probe on same failure -> preserves 503 JSON
+    const apiRes = await handler.POST(
+      makeReq({ accept: "application/json" }),
+    );
+    assert.equal(apiRes.status, 503);
+    assert.match((await apiRes.json()).error, /Service unavailable/);
+
+    // 3. Session URL validation failure logs host/flags without leaking full checkoutUrl
+    failMode = "bad-url";
+    const badUrlRes = await handler.POST(
+      makeReq({ accept: "application/json" }),
+    );
+    assert.equal(badUrlRes.status, 503);
+    const valLog = logs.find(
+      ([tag, meta]) =>
+        tag === "[waffo.checkout]" && meta?.stage === "session_validation",
+    );
+    assert.ok(valLog);
+    assert.equal(valLog[1].host, "unexpected.waffo.ai");
+    assert.equal(valLog[1].originOk, false);
+    assert.ok(!JSON.stringify(valLog).includes("secret123"));
+
+    // 4. Foreign origin ALWAYS returns 403 even for browser document requests
+    const evilRes = await handler.POST(
+      makeReq({
+        origin: "https://evil.example",
+        accept: "text/html",
+        "sec-fetch-dest": "document",
+      }),
+    );
+    assert.equal(evilRes.status, 403);
+
+    // 5. Unauthenticated: browser -> 303 ?waffo_error=auth#packs, API -> 401
+    currentUser = null;
+    const unauthBrowser = await handler.POST(
+      makeReq({ "sec-fetch-dest": "document" }),
+    );
+    assert.equal(unauthBrowser.status, 303);
+    assert.equal(
+      unauthBrowser.headers.get("location"),
+      "https://ltxworkflow.com/pricing?waffo_error=auth#packs",
+    );
+    const unauthApi = await handler.POST(makeReq({ accept: "application/json" }));
+    assert.equal(unauthApi.status, 401);
+
+    // 6. Invalid ref/mode: browser -> 303 ?waffo_error=invalid#packs, API -> 400
+    currentUser = {
+      id: "buyer_42",
+      email: "secret-buyer@example.invalid",
+      billingVerified: true,
+    };
+    const invalidBrowser = await handler.POST(
+      makeReq({ accept: "text/html" }, { ref: "not-a-uuid" }),
+    );
+    assert.equal(invalidBrowser.status, 303);
+    assert.equal(
+      invalidBrowser.headers.get("location"),
+      "https://ltxworkflow.com/pricing?waffo_error=invalid#packs",
+    );
+    const invalidApi = await handler.POST(
+      makeReq({ accept: "application/json" }, { ref: "not-a-uuid" }),
+    );
+    assert.equal(invalidApi.status, 400);
+
+    // 7. waffo_orders insert error redacts email from error detail
+    failMode = "insert-error";
+    const insertRes = await handler.POST(
+      makeReq({ accept: "application/json" }),
+    );
+    assert.equal(insertRes.status, 503);
+    const insLog = logs.find(
+      ([tag, meta]) =>
+        tag === "[waffo.checkout]" && meta?.stage === "order_insert",
+    );
+    assert.ok(insLog);
+    assert.equal(insLog[1].code, "23505");
+    assert.ok(!JSON.stringify(insLog).includes("secret-buyer@example.invalid"));
+  } finally {
+    console.error = origError;
+  }
+
+  // 8. Verify /pricing whitelist never echoes raw query string
+  const pricingSource = read("app/pricing/page.tsx");
+  assert.ok(pricingSource.includes("WAFFO_ERROR_MESSAGES"));
+  assert.ok(pricingSource.includes("Object.hasOwn(WAFFO_ERROR_MESSAGES"));
+  assert.ok(!pricingSource.includes("{rawError}"));
+});

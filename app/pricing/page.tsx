@@ -18,7 +18,34 @@ export const metadata = {
   description:
     "Buy one-time credit packs for online LTX 2.5 and LTX 2.3 video generation via Waffo checkout, view per-clip credit rates, and check recent orders.",
 };
-export default async function Pricing() {
+const WAFFO_ERROR_MESSAGES = {
+  unavailable: {
+    title: "Checkout is temporarily unavailable",
+    body: "We could not start your Waffo checkout session. No charge was made. Please try again shortly, or contact support if the issue persists.",
+    showSignIn: false,
+  },
+  auth: {
+    title: "Verified Google sign-in required",
+    body: "Please sign in with your Google account before purchasing credit packs.",
+    showSignIn: true,
+  },
+  invalid: {
+    title: "Checkout request expired",
+    body: "Your checkout form was out of date. Please pick a credit pack below to try again — no charge was made.",
+    showSignIn: false,
+  },
+} as const;
+
+export default async function Pricing({
+  searchParams,
+}: {
+  searchParams: Promise<{ waffo_error?: string }>;
+}) {
+  const rawError = (await searchParams)?.waffo_error;
+  const checkoutAlert =
+    typeof rawError === "string" && Object.hasOwn(WAFFO_ERROR_MESSAGES, rawError)
+      ? WAFFO_ERROR_MESSAGES[rawError as keyof typeof WAFFO_ERROR_MESSAGES]
+      : null;
   const session = await auth();
   const owner = principal(session)?.id;
   const waffo = await packsFor(owner).catch(() => []);
@@ -65,6 +92,32 @@ export default async function Pricing() {
               </span>
             )}
           </div>
+
+          {checkoutAlert && (
+            <div
+              role="alert"
+              className="rounded-xl border border-amber-700/70 bg-amber-950/40 px-4 py-3 text-sm text-amber-100 space-y-1.5"
+            >
+              <p className="font-semibold text-amber-200">
+                {checkoutAlert.title}
+              </p>
+              <p className="text-amber-100/90">
+                {checkoutAlert.body}{" "}
+                {checkoutAlert.showSignIn ? (
+                  <a
+                    className="underline font-semibold text-white"
+                    href="/sign-in?callbackUrl=/pricing"
+                  >
+                    Continue with Google →
+                  </a>
+                ) : (
+                  <>
+                    Need help? <SupportEmail />
+                  </>
+                )}
+              </p>
+            </div>
+          )}
 
           {session?.user && !owner && publicSales && (
             <p className="text-sm text-amber-200 bg-amber-950/30 border border-amber-800/50 rounded-xl px-4 py-3">

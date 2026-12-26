@@ -4,6 +4,66 @@ import { TaxCategory, WaffoPancake, verifyWebhook } from "@waffo/pancake-ts";
 import { check, db, safeId, site, type Owner } from "./creem";
 import { oneTimeTiers } from "./pricing";
 
+const MAX_LOG_DETAIL = 200;
+
+export function safeSnippet(raw: string): string {
+  return raw
+    .replace(/-----BEGIN [A-Z ]+-----[\s\S]*?-----END [A-Z ]+-----/g, "[key]")
+    .replace(/https?:\/\/\S+/gi, "[url]")
+    .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, "[email]")
+    .replace(/[\r\n\t]+/g, " ")
+    .trim()
+    .slice(0, MAX_LOG_DETAIL);
+}
+
+function parseWaffoApiError(body: string): {
+  code: string | null;
+  detail: string | null;
+} {
+  if (!body) return { code: null, detail: null };
+  try {
+    const parsed = JSON.parse(body) as Record<string, unknown>;
+    const errObj =
+      parsed.error && typeof parsed.error === "object"
+        ? (parsed.error as Record<string, unknown>)
+        : null;
+    const firstGql =
+      Array.isArray(parsed.errors) &&
+      parsed.errors[0] &&
+      typeof parsed.errors[0] === "object"
+        ? (parsed.errors[0] as Record<string, unknown>)
+        : null;
+    const codeRaw =
+      (typeof parsed.code === "string" && parsed.code) ||
+      (typeof errObj?.code === "string" && errObj.code) ||
+      null;
+    const msgRaw =
+      (typeof errObj?.message === "string" && errObj.message) ||
+      (typeof parsed.message === "string" && parsed.message) ||
+      (typeof parsed.error === "string" && parsed.error) ||
+      (typeof firstGql?.message === "string" && firstGql.message) ||
+      "";
+    return {
+      code: codeRaw ? safeSnippet(codeRaw).slice(0, 64) : null,
+      detail: msgRaw ? safeSnippet(msgRaw) : safeSnippet(body),
+    };
+  } catch {
+    return { code: null, detail: safeSnippet(body) };
+  }
+}
+
+export class WaffoStageError extends Error {
+  readonly stage: string;
+  readonly httpStatus?: number;
+  readonly code?: string | null;
+  constructor(stage: string, httpStatus?: number, code?: string | null) {
+    super("Waffo checkout failed at " + stage);
+    this.stage = stage;
+    this.httpStatus = httpStatus;
+    this.code = code;
+  }
+}
+
 export function pancake() {
   const mode = process.env.WAFFO_MODE;
   if (mode !== "test" && mode !== "prod") return null;
@@ -15,23 +75,41 @@ export function pancake() {
   const origin = mode === "prod" ? site : get("ORIGIN");
   try {
     const url = new URL(origin);
+    let reason: string | null = null;
     if (
       url.origin !== origin ||
       (mode === "test" &&
         (origin === site ||
           (url.protocol !== "https:" &&
             (url.protocol !== "http:" ||
-              !["localhost", "127.0.0.1"].includes(url.hostname))))) ||
-      !/^STO_[a-zA-Z0-9]{22}$/.test(store) ||
-      !safeId(merchantId, "MER_") ||
+              !["localhost", "127.0.0.1"].includes(url.hostname)))))
+    ) {
+      reason = "invalid_origin";
+    } else if (!/^STO_[a-zA-Z0-9]{22}$/.test(store)) {
+      reason = "invalid_store_id";
+    } else if (!safeId(merchantId, "MER_")) {
+      reason = "invalid_merchant_id";
+    } else if (
       process.env.WAFFO_WEBHOOK_PUBLIC_KEY ||
       process.env["WAFFO_WEBHOOK_" + mode.toUpperCase() + "_PUBLIC_KEY"] ||
       process.env[
         mode === "prod" ? "WAFFO_TEST_PRIVATE_KEY" : "WAFFO_PROD_PRIVATE_KEY"
-      ] ||
-      createPrivateKey(privateKey).asymmetricKeyType !== "rsa"
-    )
+      ]
+    ) {
+      reason = "conflicting_keys";
+    } else if (!privateKey) {
+      reason = "missing_private_key";
+    } else if (createPrivateKey(privateKey).asymmetricKeyType !== "rsa") {
+      reason = "non_rsa_key";
+    }
+    if (reason) {
+      console.error("[waffo.checkout]", {
+        stage: "pancake_config",
+        mode,
+        code: reason,
+      });
       return null;
+    }
     const client = new WaffoPancake({
       merchantId,
       privateKey,
@@ -43,12 +121,34 @@ export function pancake() {
           cache: "no-store",
           signal: AbortSignal.timeout(6500),
         });
-        check(response.ok);
+        if (!response.ok) {
+          const text = await response.text().catch(() => "");
+          const info = parseWaffoApiError(text);
+          let path = "unknown";
+          try {
+            path = new URL(String(url)).pathname;
+          } catch {}
+          console.error("[waffo.checkout]", {
+            stage: "waffo_api",
+            mode,
+            path,
+            status: response.status,
+            code: info.code,
+            detail: info.detail,
+          });
+          throw new WaffoStageError("waffo_api", response.status, info.code);
+        }
         return response;
       },
     });
     return { mode, store, client, origin, get } as const;
-  } catch {
+  } catch (err) {
+    console.error("[waffo.checkout]", {
+      stage: "pancake_config",
+      mode,
+      code: "invalid_private_key",
+      name: err instanceof Error ? err.name : "unknown",
+    });
     return null;
   }
 }
@@ -143,16 +243,37 @@ export async function packsFor(owner?: string) {
   )
     return [];
   const packs = configuredPacks(c);
-  if (!packs) return [];
+  if (!packs) {
+    console.error("[waffo.checkout]", {
+      stage: "packs_for",
+      mode: c.mode,
+      code: "invalid_pack_ids",
+    });
+    return [];
+  }
   const wallet = await waffoWallet(owner);
-  if (!wallet) return [];
+  if (!wallet) {
+    console.error("[waffo.checkout]", {
+      stage: "packs_for",
+      mode: c.mode,
+      code: "wallet_unavailable",
+    });
+    return [];
+  }
   if (process.env.LTX_REVIEWED_IMAGES === "enabled") {
     const { data, error } = await db
       .from("reviewed_stills")
       .select("digest")
       .gt("expires_at", new Date().toISOString())
       .limit(1);
-    if (error || !data?.length) return [];
+    if (error || !data?.length) {
+      console.error("[waffo.checkout]", {
+        stage: "packs_for",
+        mode: c.mode,
+        code: error ? "reviewed_stills_error" : "reviewed_stills_empty",
+      });
+      return [];
+    }
   }
   const products = await c.client.graphql.query<{
     onetimeProducts: { id: string; hasProdVersion: boolean }[];
@@ -160,12 +281,34 @@ export async function packsFor(owner?: string) {
     query: `query($storeId:String!){onetimeProducts(storeId:$storeId,filter:{status:{eq:"active"}}){id hasProdVersion}}`,
     variables: { storeId: c.store },
   });
-  if (products.errors?.length) return [];
-  return packs.filter((t) =>
+  if (products.errors?.length) {
+    console.error("[waffo.checkout]", {
+      stage: "packs_for",
+      mode: c.mode,
+      code: "graphql_errors",
+      detail: safeSnippet(
+        String(
+          (products.errors[0] as { message?: unknown } | undefined)?.message ??
+            "",
+        ),
+      ),
+    });
+    return [];
+  }
+  const matched = packs.filter((t) =>
     products.data?.onetimeProducts.some(
       (p) => p.id === t.product && (c.mode === "test" || p.hasProdVersion),
     ),
   );
+  if (!matched.length) {
+    console.error("[waffo.checkout]", {
+      stage: "packs_for",
+      mode: c.mode,
+      code: "no_active_prod_products",
+      remoteCount: products.data?.onetimeProducts?.length ?? 0,
+    });
+  }
+  return matched;
 }
 export async function waffoWallet(owner?: string) {
   const c = pancake();
@@ -199,7 +342,15 @@ export async function createSession(
   ref: string,
 ) {
   const pack = (await packsFor(user.id)).find((t) => t.id === tier);
-  check(pack && validRef(ref));
+  if (!pack || !validRef(ref)) {
+    console.error("[waffo.checkout]", {
+      stage: "pack_unavailable",
+      mode: c.mode,
+      tier: safeSnippet(tier).slice(0, 32),
+      validRef: validRef(ref),
+    });
+    throw new WaffoStageError("pack_unavailable");
+  }
   const row = {
     ref,
     owner: user.id,
@@ -212,39 +363,93 @@ export async function createSession(
   };
   // Reserve before the outbound request. Never retry an ambiguous session creation.
   const insert = await db.from("waffo_orders").insert(row);
-  check(!insert.error && permits(c, user.id));
-  const session = await c.client.checkout.createSession(
-    {
-      productId: pack.product,
-      currency: "USD",
-      priceSnapshot: {
-        amount: pack.priceUsd.toFixed(2),
-        taxCategory: TaxCategory.SaaS,
+  if (insert.error || !permits(c, user.id)) {
+    console.error("[waffo.checkout]", {
+      stage: "order_insert",
+      mode: c.mode,
+      code: insert.error?.code ?? "permits_closed",
+      detail: safeSnippet(insert.error?.message ?? ""),
+    });
+    throw new WaffoStageError("order_insert", undefined, insert.error?.code);
+  }
+  let session;
+  try {
+    session = await c.client.checkout.createSession(
+      {
+        productId: pack.product,
+        currency: "USD",
+        priceSnapshot: {
+          amount: pack.priceUsd.toFixed(2),
+          taxCategory: TaxCategory.SaaS,
+        },
+        buyerEmail: row.email,
+        lockBuyerEmail: true,
+        allowPromotionCodes: false,
+        expiresInSeconds: 1800,
+        metadata: { reference: ref },
+        orderMerchantExternalId: ref,
+        successUrl: c.origin + "/success?waffo=" + ref,
       },
-      buyerEmail: row.email,
-      lockBuyerEmail: true,
-      allowPromotionCodes: false,
-      expiresInSeconds: 1800,
-      metadata: { reference: ref },
-      orderMerchantExternalId: ref,
-      successUrl: c.origin + "/success?waffo=" + ref,
-    },
-    { idempotencyKey: ref },
-  );
-  const url = new URL(session.checkoutUrl);
-  check(
-    ["https://pancake.waffo.ai", "https://checkout.waffo.ai"].includes(
-      url.origin,
-    ) &&
-      !url.username &&
-      !url.password &&
-      (!url.searchParams.has("test") ||
-        url.searchParams.get("test") ===
-          (c.mode === "test" ? "true" : "false")) &&
-      safeId(session.sessionId, "cs_") &&
-      url.pathname.endsWith("/checkout/" + session.sessionId) &&
-      Date.parse(session.expiresAt) > Date.now(),
-  );
+      { idempotencyKey: ref },
+    );
+  } catch (err) {
+    if (!(err instanceof WaffoStageError)) {
+      console.error("[waffo.checkout]", {
+        stage: "create_session_call",
+        mode: c.mode,
+        name: err instanceof Error ? err.name : "unknown",
+        detail: safeSnippet(err instanceof Error ? err.message : ""),
+      });
+    }
+    throw err;
+  }
+  let url: URL;
+  try {
+    url = new URL(session.checkoutUrl);
+  } catch {
+    console.error("[waffo.checkout]", {
+      stage: "session_validation",
+      mode: c.mode,
+      code: "invalid_checkout_url",
+    });
+    throw new WaffoStageError("session_validation", undefined, "invalid_checkout_url");
+  }
+  const originOk = [
+    "https://pancake.waffo.ai",
+    "https://checkout.waffo.ai",
+  ].includes(url.origin);
+  const testParamOk =
+    !url.searchParams.has("test") ||
+    url.searchParams.get("test") === (c.mode === "test" ? "true" : "false");
+  const sessionIdOk = safeId(session.sessionId, "cs_");
+  const pathOk = url.pathname.endsWith("/checkout/" + session.sessionId);
+  const expiresOk = Date.parse(session.expiresAt) > Date.now();
+  if (
+    !originOk ||
+    url.username ||
+    url.password ||
+    !testParamOk ||
+    !sessionIdOk ||
+    !pathOk ||
+    !expiresOk
+  ) {
+    console.error("[waffo.checkout]", {
+      stage: "session_validation",
+      mode: c.mode,
+      code: "session_contract_mismatch",
+      host: url.hostname,
+      originOk,
+      testParamOk,
+      sessionIdOk,
+      pathOk,
+      expiresOk,
+    });
+    throw new WaffoStageError(
+      "session_validation",
+      undefined,
+      "session_contract_mismatch",
+    );
+  }
   const saved = await db
     .from("waffo_orders")
     .update({ session_id: session.sessionId })
@@ -252,7 +457,15 @@ export async function createSession(
     .is("session_id", null)
     .select("ref")
     .single();
-  check(!saved.error && saved.data && permits(c, user.id));
+  if (saved.error || !saved.data || !permits(c, user.id)) {
+    console.error("[waffo.checkout]", {
+      stage: "order_update",
+      mode: c.mode,
+      code: saved.error?.code ?? (!saved.data ? "no_row" : "permits_closed"),
+      detail: safeSnippet(saved.error?.message ?? ""),
+    });
+    throw new WaffoStageError("order_update", undefined, saved.error?.code);
+  }
   return new Response(null, {
     status: 303,
     headers: {
