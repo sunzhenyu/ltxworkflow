@@ -1,17 +1,30 @@
 "use client";
+import { useState } from "react";
 
-export default function CopyFilenameButton({ filename }: { filename: string }) {
+export default function CopyFilenameButton({
+  filename,
+  label = "Copy filename",
+}: {
+  filename: string;
+  label?: string;
+}) {
+  const [status, set] = useState("");
   return (
     <button
       type="button"
-      onClick={() => {
-        if (typeof navigator !== "undefined" && navigator.clipboard) {
-          navigator.clipboard.writeText(filename);
+      aria-live="polite"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(filename);
+          set(" · Copied");
+        } catch {
+          set(" · Select text manually");
         }
       }}
-      className="bg-gray-800 hover:bg-gray-700 text-gray-200 font-medium px-5 py-3 rounded-lg text-sm transition-colors inline-flex items-center gap-2"
+      className="bg-gray-800 hover:bg-gray-700 text-gray-200 font-medium px-4 py-3 rounded-lg text-sm"
     >
-      <span>Copy filename</span>
+      {label}
+      {status}
     </button>
   );
 }

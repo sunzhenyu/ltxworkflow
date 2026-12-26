@@ -7,7 +7,7 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: "*",
         allow: "/",
-        disallow: ["/profile", "/api/"],
+        disallow: ["/profile", "/api/", "/checkout", "/sign-in", "/success"],
       },
       // OpenAI
       { userAgent: "GPTBot", allow: "/" },

@@ -79,7 +79,7 @@ export async function generateResourceMetadata(
   const item = await getResourceItem(section, slug);
   if (!item) return { title: "Not Found" };
   return {
-    title: item.seo_title || `${item.title} — ltx workflow`,
+    title: `${item.seo_title || item.title} · ${sectionMeta[section].label}`,
     description: item.seo_description || item.excerpt,
     alternates: { canonical: `https://ltxworkflow.com/resources/${section}/${slug}` },
   };

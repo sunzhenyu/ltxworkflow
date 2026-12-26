@@ -1,3 +1,4 @@
+import ErrorHelp from "@/components/ErrorHelp";
 import Nav from "@/components/Nav";
 import Checker from "./Checker";
 export const metadata = {
@@ -19,6 +20,7 @@ export default function Page() {
           scan. Only open trusted graphs in ComfyUI. Remove secrets before
           sharing files.
         </p>
+        <ErrorHelp />
         <Checker />
         <a href="/workflows" className="text-violet-300">
           Browse local workflows →

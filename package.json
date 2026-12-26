@@ -4,7 +4,10 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node scripts/public-pages.mjs && next build",
+    "check:release": "node --test tests/*.test.mjs && tsc --noEmit && node scripts/check-models.mjs && node scripts/check-site.mjs",
+    "check:site": "node scripts/check-site.mjs",
+    "check:models": "node scripts/check-models.mjs",
     "start": "next start",
     "lint": "eslint"
   },

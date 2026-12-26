@@ -4,6 +4,7 @@ import ServiceNotice from "@/components/ServiceNotice";
 import Nav from "@/components/Nav";
 import Footer from "@/components/Footer";
 import Link from "next/link";
+import FileFinder from "@/components/FileFinder";
 import ModelCards from "@/components/ModelCards";
 import VramMatcher from "@/components/VramMatcher";
 
@@ -29,68 +30,36 @@ export default function Home() {
 
       <section className="text-center space-y-4">
         <h1 className="text-4xl md:text-5xl font-extrabold tracking-tight">
-          Run <span className="text-violet-400">LTX 2.5</span> &{" "}
-          <span className="text-violet-400">LTX 2.3</span>{" "}in ComfyUI — Match Your VRAM, Fix Missing Files, Generate the Workflow
+          Set up <span className="text-violet-400">LTX 2.5 &amp; 2.3</span> in ComfyUI
         </h1>
-        <p className="text-gray-400 max-w-2xl mx-auto text-lg">
-          Find your model files, inspect a workflow or export a local image-to-video graph.
-        </p>
-
-        {/* Featured Badges */}
-        <div className="hidden flex justify-center gap-4 py-2 flex-wrap">
-          <a href="https://startupfa.me/s/ltx-workflow?utm_source=ltxworkflow.com" target="_blank" rel="noopener noreferrer">
-            <img
-              src="https://startupfa.me/badges/highlight-badge.webp"
-              alt="Featured on Startup Fame - Highlight"
-              width="228"
-              height="54"
-              className="hover:opacity-80 transition-opacity"
-            />
-          </a>
-          <a href="https://fazier.com/launches/ltxworkflow.com" target="_blank" rel="noopener noreferrer">
-            <img
-              src="https://fazier.com/api/v1//public/badges/launch_badges.svg?badge_type=launched&theme=light"
-              alt="Fazier badge"
-              width="120"
-              height="54"
-              className="hover:opacity-80 transition-opacity"
-            />
-          </a>
-        </div>
-
-        <div className="flex gap-3 justify-center flex-wrap text-sm text-gray-500">
-          <span className="bg-gray-800 px-3 py-1 rounded-full">✓ LTX 2.5 & 2.3</span>
-          <span className="bg-gray-800 px-3 py-1 rounded-full">✓ VRAM Matched (16-32GB)</span>
-          <span className="bg-gray-800 px-3 py-1 rounded-full">✓ Direct Links</span>
-          <span className="bg-gray-800 px-3 py-1 rounded-full">✓ ComfyUI Ready</span>
-        </div>
-
+        <p className="text-gray-300">Plan for your GPU, check missing files and export a local image-to-video workflow.</p>
         <div className="flex gap-3 justify-center flex-wrap pt-3">
           <a
             href="/workflow-checker"
             className="bg-amber-500 hover:bg-amber-400 text-gray-950 font-semibold px-5 py-2.5 rounded-lg text-sm transition-colors inline-flex items-center gap-2"
           >
-            Check a workflow JSON
+            Fix a workflow
           </a>
           <Link
             href="#vram"
             className="bg-gray-800 hover:bg-gray-700 text-gray-100 font-semibold px-5 py-2.5 rounded-lg text-sm transition-colors inline-flex items-center gap-2"
           >
-            Match My VRAM →
+            Choose by GPU →
           </Link>
           <Link
             href="#workflow"
             className="bg-violet-600 hover:bg-violet-500 text-white font-semibold px-5 py-2.5 rounded-lg text-sm transition-colors inline-flex items-center gap-2"
           >
-            Generate Workflow JSON →
+            Download JSON →
           </Link>
         </div>
       </section>
 
       <ServiceNotice />
       <VramMatcher />
-      <ModelCards />
+      <FileFinder />
       <LocalExport />
+      <ModelCards />
 
       <EmailSubscribe />
 

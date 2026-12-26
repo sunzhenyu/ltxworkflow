@@ -84,12 +84,38 @@ export default function LocalExport({
             aria-pressed={v === family}
             className="rounded-xl px-4 py-3 bg-gray-800 aria-pressed:bg-violet-700"
             onClick={() => {
+              if (family === v) return;
               select(v);
               say("");
               track("preset_selected", { family: v });
             }}
           >
             {v === "2.5" ? "2.5 · Distilled INT8" : "2.3 · Dev FP8 + LoRA"}
+          </button>
+        ))}
+      </div>
+      <div className="flex gap-2 flex-wrap">
+        {[
+          ["Original red cup", examplePrompt],
+          [
+            "Camera push",
+            "Slowly push the camera toward the red cup. Keep the rim circular and the table still. Soft room tone.",
+          ],
+          [
+            "Steam study",
+            "Lock the camera. A thin curl of steam rises above the cup and fades. Preserve the silhouette and lighting. Quiet room ambience.",
+          ],
+        ].map(([label, text]) => (
+          <button
+            key={label}
+            aria-pressed={prompt === text}
+            className="text-sm p-3 rounded-lg bg-gray-800 aria-pressed:bg-violet-700"
+            onClick={() => {
+              write(text);
+              say("Prompt applied. Keep seed and duration fixed to compare.");
+            }}
+          >
+            {label}
           </button>
         ))}
       </div>

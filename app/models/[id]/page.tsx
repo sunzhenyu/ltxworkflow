@@ -62,52 +62,27 @@ function getInstallFolder(category: ModelCategory,model:ModelVariant): string {
   }
 }
 
-// Components (VAE / text-encoder / upscaler / distillation LoRA) are folder-led:
-// VRAM is noise for them, so titles/descriptions lead with the install folder and
-// what the file pairs with — the questions HuggingFace's bare file listing can't answer.
-function isFolderLed(category: ModelCategory): boolean {
-  return category !== "checkpoint";
-}
-
-function categoryLabel(model: ModelVariant, category: ModelCategory): string {
-  switch (category) {
-    case "vae":
-      return "VAE";
-    case "text-encoder":
-      return model.id === "ltx23-text-projection" ? "text encoder part" : "text encoder";
-    case "upscaler":
-      return "latent upscaler";
-    case "lora":
-      return "LoRA";
-    case "checkpoint":
-      return "checkpoint";
-    case "model-patch":
-      return "model patch";
+const hints: Record<string, string> = {
+  "ltx23-text-projection": "Pair with Gemma 3 in a split LTX 2.3 graph. Check the projection slot if encoding fails.",
+  "ltx23-gemma-fp4": "Use Gemma 3 FP4 with LTXAVTextEncoderLoader and the LTX 2.3 checkpoint in the I2V preset.",
+  "ltx23-spatial-upscaler-x2-11": "Select x2 1.1 in LatentUpscaleModelLoader. Older JSON may still request 1.0.",
+  "ltx23-spatial-upscaler": "The author removed x2 1.0 from main. Review the graph before switching to 1.1. Never rename weights.",
+  "ltx23-dev-fp8": "The listed Kijai variant starts with ltx-2-3. Verify the separator with your workflow author.",
+  "ltx23-gemma-full": "Check split_files/text_encoders. The current Gemma filename lacks the comfy_ prefix.",
+  "ltx23-ic-lora-lipdub": "The repository lists DubIt. Ask the workflow author which version the loader needs.",
+};
+function loader(model: ModelVariant) {
+  const category = getModelCategory(model);
+  if (model.id === "ltx23-ic-lora-hdr-emb") return "HDR scene embedding input";
+  if (category === "checkpoint") {
+    if (model.type === "gguf") return "Unet Loader (GGUF)";
+    return getInstallFolder(category, model).includes("diffusion_models") ? "UNETLoader" : "CheckpointLoaderSimple";
   }
-}
-
-function categorySentence(model: ModelVariant, category: ModelCategory): string {
-  const family = familyOf(model);
-  switch (category) {
-    case "vae":
-      return model.id === "ltx23-audio-vae" || model.id === "ltx25-audio-vae"
-        ? `the audio VAE for LTX ${family} audio-video generation.`
-        : `the VAE that decodes LTX ${family} latents into video frames.`;
-    case "text-encoder": {
-      if (model.id === "ltx23-text-projection")
-        return "the projection layer that connects the Gemma text encoder to LTX 2.3.";
-      const gemmaGen = family === "2.5" ? "Gemma 4" : "Gemma 3";
-      return `the ${gemmaGen} text encoder LTX ${family} uses to read your prompt.`;
-    }
-    case "upscaler":
-      return `the latent upscaler for two-stage LTX ${family} pipelines.`;
-    case "lora":
-      return `a LoRA that attaches to the LTX ${family} dev model.`;
-    case "checkpoint":
-      return model.description;
-    case "model-patch":
-      return `a small model patch bundled with LTX ${family}.`;
-  }
+  return {
+    vae: "VAELoader", upscaler: "LatentUpscaleModelLoader", lora: "LoRA loader for this graph",
+    "text-encoder": model.id.includes("gguf") ? "CLIP Loader (GGUF)" : familyOf(model)==="2.5" ? "CLIPLoader (ltxv)" : model.id==="ltx23-text-projection" ? "Split text encoder" : "LTXAVTextEncoderLoader",
+    "model-patch": "Duration head patch input",
+  }[category];
 }
 
 function relatedModels(model: ModelVariant): ModelVariant[] {
@@ -132,20 +107,10 @@ export async function generateMetadata({
   const category = getModelCategory(model);
   const folder = getInstallFolder(category,model);
   const shortFolder = folder.replace(/^ComfyUI\//, "");
-  const label = categoryLabel(model, category);
-
-  let title: string;
-  let description: string;
-
-  if (isFolderLed(category)) {
-    // VRAM is noise here. Lead with the install folder — the single answer searchers
-    // get wrong (the "not in list" red node) and that HuggingFace never shows.
-    title = `${model.filename} → ${shortFolder} · LTX ${familyOf(model)} ${label} download`;
-    description = `${model.filename} goes in ${folder} — ${categorySentence(model, category)} Free direct download, what it pairs with, and the fix when ComfyUI says it can't find the file.`;
-  } else {
-    title = `${model.filename} — ${model.vram}GB VRAM · download + ComfyUI setup`;
-    description = `${model.filename}: ${model.size}, planning tier ${model.vram}GB VRAM. ${model.description} Free direct download plus the install path, compatible workflows, and CFG/step settings.`;
-  }
+  const file = model.hfUrl.includes("/blob/");
+  const tier = model.id === "ltx23-distilled-fp8-24gb" ? "24 GB offload" : "";
+  const title = model.filename + (tier ? " · "+tier : file ? " · ComfyUI setup" : " · File lookup");
+  const description = [model.filename, tier, file ? model.size + (model.gated ? " · gated file." : " · file page.") : "Exact file unconfirmed.", shortFolder, hints[model.id] || loader(model) + " for LTX " + familyOf(model) + ". Check JSON dependencies."].filter(Boolean).join(" ");
 
   return {
     title,
@@ -170,6 +135,7 @@ export default async function ModelDetailPage({
   if (!model) notFound();
 
   const related = relatedModels(model);
+  const file = model.hfUrl.includes("/blob/");
 
   // ComfyUI install location
   const installPath = getInstallFolder(getModelCategory(model),model);
@@ -239,9 +205,9 @@ export default async function ModelDetailPage({
     applicationCategory: "VideoGeneration",
     operatingSystem: "Linux, Windows, macOS",
     url: `https://ltxworkflow.com/models/${model.id}`,
-    downloadUrl: model.hfUrl,
+    ...(file ? { sameAs: model.hfUrl } : {}),
     fileSize: model.size,
-    softwareRequirements: `NVIDIA GPU with ${model.vram}GB+ VRAM, ComfyUI`,
+    softwareRequirements: `NVIDIA GPU with ${model.vram}GB planning tier, ComfyUI`,
     offers: {
       "@type": "Offer",
       price: "0",
@@ -315,7 +281,7 @@ export default async function ModelDetailPage({
               {model.size}
             </span>
             <span className="bg-gray-800 text-gray-300 text-xs px-2 py-0.5 rounded-full">
-              {model.vram}GB+ VRAM
+              {model.vram}GB planning tier
             </span>
             <span className="bg-gray-800 text-gray-300 text-xs px-2 py-0.5 rounded-full uppercase tracking-wide">
               {model.filename.includes("int8")?"INT8":model.filename.includes("nvfp4")?"NVFP4":getModelCategory(model)==="checkpoint"?model.type:getModelCategory(model)}
@@ -326,9 +292,47 @@ export default async function ModelDetailPage({
               </span>
             )}
           </div>
-          <h1 className="text-3xl md:text-4xl font-extrabold text-gray-100 break-all font-mono">
+          <h1 className="text-xl md:text-3xl font-extrabold text-gray-100 break-all font-mono">
             {model.filename}
           </h1>
+        </header>
+
+        {/* Download CTA */}
+        <section className="bg-violet-950/40 border border-violet-700/50 rounded-xl p-4 space-y-3 text-sm">
+          <p>{model.gated ? "Gated · Sign in and review the repository access terms." : "Public listing · Review the license before use."}</p>
+          {model.gated && file && <a className="inline-block text-violet-200 underline" data-model={model.id} href={model.hfUrl.split("/blob/")[0]} target="_blank" rel="noopener noreferrer">Request access on the repository first ↗</a>}
+          {!file && <p className="text-amber-200">Exact file unconfirmed · size estimated. Search Files and versions in {model.hfUrl.split("/").slice(3,5).join("/")} for the full filename.</p>}
+          <div className="flex flex-wrap gap-3">
+            <a
+              data-model={model.id} href={model.hfUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="bg-violet-600 hover:bg-violet-500 text-white font-semibold px-6 py-3 rounded-lg text-sm transition-colors inline-flex items-center gap-2"
+            >
+              <span>{file ? "Open file on Hugging Face" : "Check repository"}</span>
+              <span aria-hidden>↗</span>
+            </a>
+            <CopyFilenameButton filename={model.filename} />
+            <CopyFilenameButton filename={installPath} label="Copy folder" />
+          </div>
+          <div className="text-xs text-gray-400 bg-gray-950/40 rounded-lg p-3 font-mono break-all">
+            <span className="text-gray-500">Install path:</span>{" "}
+            <span className="text-gray-200">{installPath}</span>
+            <span className="text-gray-500"> + </span>
+            <span className="text-violet-300">{model.filename}</span>
+          </div>
+          <p><strong>{loader(model)}</strong> · {hints[id] || "Missing from the list? Refresh ComfyUI and reselect the exact filename in the loader."}</p>
+          <div className="flex flex-wrap gap-4 text-violet-200 underline">
+            <Link href="/workflow-checker">Fix missing files or nodes</Link>
+            <Link href={"/workflows?family="+familyOf(model)+"#workflow"}>Compare preset &amp; download JSON</Link>
+            {id==="ltx23-dev-fp8" && <Link href="/models/ltx23-dev-fp8-dash">Compare dash spelling</Link>}
+            {id==="ltx23-ic-lora-lipdub" && <Link href="/models/ltx23-ic-lora-dubit">Compare DubIt</Link>}
+            {id==="ltx23-spatial-upscaler-x2-11" && <Link href="/models/ltx23-spatial-upscaler">Legacy x2 1.0</Link>}
+            <Link href="/models#find">Find another file</Link>
+          </div>
+        </section>
+        <SetupNotes model={model}/>
+        <div className="space-y-2">
           <p className="text-lg text-gray-300">{model.name}</p>
           <p className="text-gray-400 leading-relaxed">{model.description}</p>
           {model.releaseInfo && (
@@ -340,38 +344,7 @@ export default async function ModelDetailPage({
               )}
             </p>
           )}
-        </header>
-
-        {/* Download CTA */}
-        <SetupNotes model={model}/>
-        <section className="bg-gradient-to-br from-violet-900/40 to-purple-900/30 border border-violet-700/50 rounded-xl p-6 space-y-4">
-          <div className="space-y-1">
-            <h2 className="text-xl font-bold text-white">Download {model.filename}</h2>
-            <p className="text-sm text-violet-200">
-              {model.gated
-                ? `Official HuggingFace repo — sign in and click "Agree and Access" to accept the LTX ${familyOf(model)} license before this downloads. ${model.size} · Free.`
-                : `Direct HuggingFace download. ${model.size} · Free.`}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-3">
-            <a
-              href={model.hfUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="bg-violet-600 hover:bg-violet-500 text-white font-semibold px-6 py-3 rounded-lg text-sm transition-colors inline-flex items-center gap-2"
-            >
-              <span>Open on HuggingFace</span>
-              <span aria-hidden>↗</span>
-            </a>
-            <CopyFilenameButton filename={model.filename} />
-          </div>
-          <div className="text-xs text-gray-400 bg-gray-950/40 rounded-lg p-3 font-mono break-all">
-            <span className="text-gray-500">Install path:</span>{" "}
-            <span className="text-gray-200">{installPath}</span>
-            <span className="text-gray-500"> + </span>
-            <span className="text-violet-300">{model.filename}</span>
-          </div>
-        </section>
+        </div>
 
         {/* Technical details — model-specific */}
         {model.technicalNotes && (
@@ -434,9 +407,9 @@ export default async function ModelDetailPage({
           <div className="bg-gray-900 rounded-xl p-5 space-y-4 text-sm text-gray-300">
             <ol className="space-y-2 list-decimal list-inside">
               <li>
-                Download the file from{" "}
+                {file ? "Review access and download from " : "Confirm the filename before downloading from "}
                 <a
-                  href={model.hfUrl}
+                  data-model={model.id} href={model.hfUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-violet-400 hover:text-violet-300 underline"
@@ -621,7 +594,7 @@ function GpuCompatibilityTable({
     if (r.vramAmt < vram) {
       verdict = "Consider offload";
     } else if (isFp8 && r.isRtx30) {
-      verdict = "No FP8 support";
+      verdict = "Check FP8 runtime";
     } else if (r.vramAmt === vram) {
       verdict = "Tight fit";
     } else {
@@ -646,7 +619,7 @@ function GpuCompatibilityTable({
           <span className="text-gray-500 font-mono">{r.vramAmt}GB</span>
           <span
             className={
-              r.verdict === "Consider offload" || r.verdict === "No FP8 support"
+              r.verdict === "Consider offload" || r.verdict === "Check FP8 runtime"
                 ? "text-red-400"
                 : r.verdict === "Tight fit"
                 ? "text-amber-400"
@@ -704,7 +677,7 @@ function buildTroubleshooting(
   if (getModelCategory(model) === "lora") {
     list.push({
       q: "How do I apply this LoRA in ComfyUI?",
-      a: `Load it in a 'LoraLoader' node and connect it after your model loader. Pair this LoRA with the dev base model (not the distilled one) for the right behavior. LoRA strength 1.0 is the trained value — start there.`,
+      a: `Check the author’s reference graph for the base model, conditioning nodes and strength. Connect the LoRA after the matching model loader.`,
     });
   }
 

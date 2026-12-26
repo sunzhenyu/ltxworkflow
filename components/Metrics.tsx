@@ -1,7 +1,10 @@
 "use client";
-import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { track } from "@/lib/events";
 export default function Metrics() {
+  const pathname = usePathname();
+  const lastPath = useRef("");
   const [available, setAvailable] = useState(false);
   const [allowed, setAllowed] = useState(false);
   useEffect(() => {
@@ -33,17 +36,21 @@ export default function Metrics() {
       // eslint-disable-next-line prefer-rest-params
       w.dataLayer!.push(arguments);
     };
-    w.gtag("js", new Date());
-    w.gtag("config", "G-JM08TXQFMM", {
-      page_location: location.origin + location.pathname,
-      send_page_view: false,
-    });
-    w.gtag("event", "page_view", {
-      page_location: location.origin + location.pathname,
-    });
-    const script = document.createElement("script");
-    script.src = "https://www.googletagmanager.com/gtag/js?id=G-JM08TXQFMM";
-    document.head.append(script);
+    if (!document.getElementById("ltx-ga")) {
+      w.gtag("js", new Date());
+      w.gtag("set", {
+        page_location: location.origin + location.pathname,
+        page_referrer: "",
+      });
+      w.gtag("config", "G-JM08TXQFMM", {
+        send_page_view: false,
+      });
+
+      const script = document.createElement("script");
+      script.id = "ltx-ga";
+      script.src = "https://www.googletagmanager.com/gtag/js?id=G-JM08TXQFMM";
+      document.head.append(script);
+    }
     window.dispatchEvent(new Event("ltx-metrics-ready"));
     const signup = document.cookie.match(
       /(?:^|; )ltx-created=([a-f0-9-]+)/,
@@ -54,6 +61,13 @@ export default function Metrics() {
     }
     const click = (e: MouseEvent) => {
       const a = e.target instanceof Element ? e.target.closest("a") : null;
+      if (a?.hostname === "huggingface.co" && a.dataset.model) {
+        track("model_source_click", {
+          model_id: a.dataset.model,
+          destination: a.pathname.includes("/blob/") ? "file" : "repository",
+        });
+        return;
+      }
       if (
         a &&
         ["github.com", "huggingface.co", "blog.comfy.org"].includes(a.hostname)
@@ -63,6 +77,14 @@ export default function Metrics() {
     document.addEventListener("click", click);
     return () => document.removeEventListener("click", click);
   }, [allowed]);
+  useEffect(() => {
+    if (!allowed || !pathname || lastPath.current === pathname) return;
+    lastPath.current = pathname;
+    const page_location = location.origin + pathname;
+    const w = window as Window & { gtag?: (...args: unknown[]) => void };
+    w.gtag?.("set", { page_location });
+    track("page_view", { page_location });
+  }, [allowed, pathname]);
   if (!available) return null;
   return (
     <div className="text-center p-4 text-xs text-gray-400">

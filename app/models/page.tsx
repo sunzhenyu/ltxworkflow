@@ -8,7 +8,7 @@ import { MODELS } from "@/lib/models";
 
 export const metadata: Metadata = {
   title: "LTX 2.5 & LTX 2.3 ComfyUI Models — Choose by VRAM (16 / 24 / 32 GB)",
-  description: "Pick the right LTX 2.5 or LTX 2.3 model for your GPU. Grouped by VRAM tier, with GGUF quants, IC-LoRAs, Gemma text encoders, and per-file install paths. Direct HuggingFace links on each model page.",
+  description: "Pick the right LTX 2.5 or LTX 2.3 model for your GPU. Grouped by VRAM tier, with GGUF quants, IC-LoRAs, Gemma text encoders, and per-file install paths. Hugging Face sources on each model page.",
   alternates: { canonical: "https://ltxworkflow.com/models" },
   openGraph: {
     title: "LTX 2.5 & LTX 2.3 ComfyUI Models — Choose by VRAM",
@@ -163,7 +163,7 @@ const VRAM_GROUPS = [
       "ltx23-gemma-full",
       "ltx23-text-projection",
     ],
-    note: "Every LTX 2.3 ComfyUI workflow needs a Gemma 3 12B text encoder. Use FP4 mixed (9.5 GB) on 16/24 GB cards; the full BF16 file is for 32 GB+. Workflows reference the BF16 file as 'comfy_gemma_3_12B_it.safetensors' — rename after download. Place in models/text_encoders/. — See Guide step 5.",
+    note: "Every LTX 2.3 ComfyUI workflow needs a Gemma 3 12B text encoder. Use FP4 mixed (9.5 GB) on 16/24 GB cards; the full BF16 file is for 32 GB+. Workflows reference the BF16 file as 'comfy_gemma_3_12B_it.safetensors' — confirm the exact file with the graph author before changing the loader. Place in models/text_encoders/. — See Guide step 5.",
   },
   {
     id: "previous",
@@ -222,10 +222,8 @@ export default function ModelsPage() {
       <section className="space-y-2">
         <h1 className="text-3xl font-extrabold">LTX 2.5 &amp; LTX 2.3 Model Downloads</h1>
         <p className="text-gray-400">
-          Download LTX 2.5 and LTX 2.3 model files for ComfyUI with direct HuggingFace links — organized by GPU VRAM.
-          LTX 2.5&apos;s official files are gated (sign in to HuggingFace and accept the license) and need 24GB+ VRAM
-          for even the smallest quant plus text encoder; 16GB cards need the community GGUF path. LTX 2.3 stays fully
-          ungated and may need offloading on 16GB/MXFP8.
+          Download LTX 2.5 and LTX 2.3 model files for ComfyUI with Hugging Face file and repository links — organized by GPU VRAM.
+          Review access per file. Official 2.5 weights and some 2.3 adapters require approval. Memory tiers are planning estimates.
         </p>
         <div className="flex gap-3 pt-1 flex-wrap">
           <Link href="#vram" className="text-sm bg-amber-500 hover:bg-amber-400 text-gray-950 px-4 py-2 rounded-lg transition-colors font-semibold inline-flex items-center gap-1.5">
@@ -312,12 +310,12 @@ export default function ModelsPage() {
                     </div>
                     <div className="flex gap-2 mt-1">
                       <a
-                        href={m.hfUrl}
+                        data-model={m.id} href={m.hfUrl}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="flex-1 text-center text-xs bg-violet-700 hover:bg-violet-600 text-white py-2 rounded-lg transition-colors font-medium"
                       >
-                        {m.gated ? "HF Page →" : "Download →"}
+                        {m.hfUrl.includes("/blob/") ? "File page →" : "Repository →"}
                       </a>
                       <Link
                         href={`/models/${m.id}`}
@@ -381,12 +379,12 @@ export default function ModelsPage() {
                     </div>
                     <div className="flex gap-2 mt-1">
                       <a
-                        href={m.hfUrl}
+                        data-model={m.id} href={m.hfUrl}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="flex-1 text-center text-xs bg-violet-700 hover:bg-violet-600 text-white py-2 rounded-lg transition-colors font-medium"
                       >
-                        {m.gated ? "HF Page →" : "Download →"}
+                        {m.hfUrl.includes("/blob/") ? "File page →" : "Repository →"}
                       </a>
                       <Link
                         href={`/models/${m.id}`}
