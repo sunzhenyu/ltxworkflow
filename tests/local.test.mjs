@@ -428,15 +428,20 @@ test("verified credit alone funds the full quote, including concurrent depletion
 });
 
 test("failed grants retry, lost replies and duplicate paid periods credit once", async () => {
-  let fail = true, lost = false, balance = 0, hold = false;
+  let fail = true, lost = false, balance = 0, hold = false, updates = 0;
   const rows = new Map();
   const client = {
     from(table) {
       let ref;
       return {
-        select() { return this; }, update() { return this; },
+        select() { return this; }, update() { updates++; return this; },
         upsert(row) { if (row.billing_hold) hold = true; return this; },
-        throwOnError() {}, in(_, refs) { return {data:refs.map(k=>rows.get(k)).filter(Boolean)}; },
+        throwOnError() {},
+        like(_, pattern) {
+          assert.equal(pattern, "creem-sub-renew-sub\\_test-%");
+          const data = [...rows.values()].filter(r => r.ref_id.startsWith("creem-sub-renew-sub_test-"));
+          return {data, count:data.length};
+        },
         eq(key,value) { if (key === "ref_id") ref = value; return this; },
         maybeSingle() { return {data:table === "user_credits" ? {balance} : rows.get(ref)}; },
       };
@@ -471,8 +476,65 @@ test("failed grants retry, lost replies and duplicate paid periods credit once",
   assert.equal(await deliver("subscription.renewed",{amount:999,current_period_start:"2026-01-01T00:00:00.000Z"}),200);
   assert.equal(balance,210);
   assert.equal(rows.size,2);
+  assert.equal(updates,1);
+  const raw = "creem-sub-renew-sub_test-2026-02-01T08:00:00+08:00";
+  rows.set(raw, {ref_id:raw, user_id:"test@example.invalid",delta:150});
+  assert.equal(await deliver("subscription.paid",{current_period_start:"2026-02-01T00:00:00Z"}),200);
+  assert.equal(balance,210);
+  assert.equal(updates,1);
+  assert.equal(await deliver("subscription.paid",{current_period_start:"2026-03-01T00:00:00Z"}),200);
+  assert.equal(balance,360);
+  assert.equal(updates,2);
+  const unknown = "creem-sub-renew-sub_test-legacy-event";
+  rows.set(unknown, {ref_id:unknown, user_id:"test@example.invalid",delta:150});
+  assert.equal(await deliver("subscription.paid",{current_period_start:"2026-04-01T00:00:00Z"}),500);
+  assert.equal(updates,2);
   assert.equal(await deliver("subscription.paid",{current_period_start:null}),500);
   assert.equal(await deliver("refund.created"),200);
   assert.ok(hold);
-  assert.equal(balance,210);
+  assert.equal(balance,360);
+});
+
+test("generation failures only confirm a committed refund and reuse the debit reference", async () => {
+  env.LTX_PAID_ONLINE = "enabled";
+  try {
+    for (const scenario of ["lost refund response", "refund unavailable", "failed transition", "refunded"]) {
+      let jobId, attempts = 0;
+      const insertFailed = scenario === "lost refund response" || scenario === "refund unavailable";
+      const client = {
+        from() { return this; }, select() { return this; }, eq() { return this; },
+        in() { return {count: 0}; },
+        insert(row) { jobId = row.id; return this; },
+        single() { return insertFailed ? {error:"mock"} : {data:{id:jobId}}; },
+        update(row) { assert.equal(row.status,"failed"); return this; },
+        maybeSingle() { return scenario === "failed transition" ? {error:"mock"} : {data:{id:jobId}}; },
+      };
+      const mocks = {
+        ...base, ...db(client),
+        "@/lib/credits": {
+          ...cost, getPaidBalance: async () => 6,
+          tryDeductCredits: async () => ({ok:true, newBalance:0}),
+          grantCredits: async (_, amount, reason, id) => {
+            attempts++;
+            assert.deepEqual([id, reason, amount], [jobId, "refund", 6]);
+            if (attempts === 1 || scenario === "refund unavailable") throw Error("mock");
+            return 6;
+          },
+        },
+        "@/lib/fal": { submitI2V: async () => { throw Error("mock"); } },
+      };
+      const response = await route("generate", mocks).POST({json:async () => ({
+        mode:"i2v", model:cost.MODELS[0].key, prompt:"test", image_url:"http://localhost/mock", duration_seconds:6,
+      })});
+      assert.equal(attempts, insertFailed ? 2 : 0);
+      const message = (await response.json()).error;
+      if (scenario === "refund unavailable" || scenario === "failed transition") {
+        assert.equal(response.status, 503);
+        assert.match(message, /not confirmed/);
+      } else {
+        assert.equal(response.status, insertFailed ? 500 : 502);
+        assert.match(message, /refunded/);
+      }
+    }
+  } finally { delete env.LTX_PAID_ONLINE; }
 });

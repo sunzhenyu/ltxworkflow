@@ -158,23 +158,38 @@ export async function POST(request: NextRequest) {
             (eventType === "subscription.renewed" && amount === undefined))
           throw Error("Renewal needs payment verification");
         const period = new Date(start).toISOString();
-        const ref = `creem-sub-renew-${subId}-${period}`;
-        // Legacy activation grants and noncanonical renewal references cannot
-        // safely be attributed to a period without reconciliation.
-        const { data: legacy, error } = await supabase.from("credit_transactions")
-          .select("ref_id,created_at,user_id,delta").eq("reason", "purchase")
-          .in("ref_id", [`creem-sub-init-${subId}`, `creem-sub-renew-${subId}-${start}`]);
-        if (error) throw error;
-        if (legacy?.some(row => row.user_id !== userId || row.delta !== tier.credits))
+        const prefix = `creem-sub-renew-${subId}-`;
+        const ref = prefix + period;
+        // Older callbacks used raw timestamps or fallback event IDs. Match
+        // equivalent instants and require review for incomplete period history.
+        const { data: renewals, count, error } = await supabase.from("credit_transactions")
+          .select("ref_id,user_id,delta", { count: "exact" }).eq("reason", "purchase")
+          .like("ref_id", prefix.replace(/[\\_%]/g, "\\$&") + "%");
+        if (error || !renewals || count !== renewals.length)
+          throw Error("Subscription period history unavailable");
+        const matches = renewals.filter(row => {
+          const stamp = row.ref_id.slice(prefix.length);
+          if (!/^\d{4}-\d{2}-\d{2}T.*(Z|[+-]\d{2}:?\d{2})$/i.test(stamp) ||
+              !Number.isFinite(Date.parse(stamp)))
+            throw Error("Review ambiguous legacy renewal");
+          return Date.parse(stamp) === Date.parse(period);
+        });
+        if (matches.length > 1 || matches.some(row => row.user_id !== userId || row.delta !== tier.credits))
           throw Error("Subscription needs reconciliation");
-        const alreadyPaid = legacy?.some(row => row.ref_id.startsWith("creem-sub-renew-"));
-        if (!alreadyPaid && legacy?.some(row => !Number.isFinite(Date.parse(row.created_at)) ||
-            Date.parse(row.created_at) >= Date.parse(period) - 86400000))
+        // A replay must not reactivate a subsequently canceled subscription.
+        if (matches.length) break;
+        const { data: legacy, error: legacyError } = await supabase.from("credit_transactions")
+          .select("created_at,user_id,delta").eq("reason", "purchase")
+          .eq("ref_id", `creem-sub-init-${subId}`).maybeSingle();
+        if (legacyError) throw legacyError;
+        if (legacy && (legacy.user_id !== userId || legacy.delta !== tier.credits ||
+            !Number.isFinite(Date.parse(legacy.created_at)) ||
+            Date.parse(legacy.created_at) >= Date.parse(period) - 86400000))
           throw Error("Review legacy activation before granting");
         await supabase.from("user_subscriptions").update({
           status: "active", current_period_start: period, current_period_end: end,
         }).eq("subscription_id", subId).throwOnError();
-        if (!alreadyPaid) await grantPurchaseCreditsIdempotent(userId, tier.credits, ref);
+        await grantPurchaseCreditsIdempotent(userId, tier.credits, ref);
         break;
       }
 

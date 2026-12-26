@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { auth } from "@/auth";
-import { grantCredits } from "@/lib/credits";
 import { getResultByUrl, getStatusByUrl } from "@/lib/fal";
 
 const supabase = createClient(
@@ -63,6 +62,8 @@ export async function GET(
     return NextResponse.json(serialize(gen));
   }
 
+  // The failed transition and refund share one transaction via refund_failed_generation.
+  // A rollback leaves the previous status visible so the next poll can retry.
   // Watchdog: stuck in non-terminal state longer than MAX_RUN_MINUTES.
   // Force-fail + refund so the UI can recover.
   const createdAt = new Date(gen.created_at as string);
@@ -82,11 +83,6 @@ export async function GET(
       .in("status", ["pending", "running"])
       .select("*")
       .maybeSingle();
-    if (updated) {
-      await grantCredits(userId, gen.credits_charged, "refund", gen.id).catch((err) => {
-        console.error("[generate/status] refund-after-watchdog failed:", err);
-      });
-    }
     return NextResponse.json(serialize(updated ?? gen));
   }
 
@@ -116,11 +112,6 @@ export async function GET(
         .in("status", ["pending", "running"])
         .select("*")
         .maybeSingle();
-      if (updated) {
-        await grantCredits(userId, gen.credits_charged, "refund", gen.id).catch((err) => {
-          console.error("[generate/status] refund-after-fatal failed:", err);
-        });
-      }
       return NextResponse.json(serialize(updated ?? gen));
     }
 
@@ -161,11 +152,6 @@ export async function GET(
           .in("status", ["pending", "running"])
           .select("*")
           .maybeSingle();
-        if (updated) {
-          await grantCredits(userId, gen.credits_charged, "refund", gen.id).catch((err) => {
-            console.error("[generate/status] refund-after-result-fatal failed:", err);
-          });
-        }
         return NextResponse.json(serialize(updated ?? gen));
       }
 
@@ -216,16 +202,6 @@ export async function GET(
         .in("status", ["pending", "running"])
         .select("*")
         .maybeSingle();
-      if (updated) {
-        await grantCredits(
-          userId,
-          gen.credits_charged,
-          "refund",
-          gen.id,
-        ).catch((err) => {
-          console.error("[generate/status] refund failed:", err);
-        });
-      }
       return NextResponse.json(serialize(updated ?? gen));
     }
 

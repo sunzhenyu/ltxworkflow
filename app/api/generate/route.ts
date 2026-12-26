@@ -216,9 +216,18 @@ export async function POST(req: NextRequest) {
 
   if (insertError || !gen) {
     console.error("[generate] insert error:", insertError);
-    await grantCredits(userId, cost, "refund", jobId).catch((err) => {
-      console.error("[generate] refund-after-insert-failure failed:", err);
-    });
+    // No job row means no failure trigger. The verified debit reference makes
+    // this compensation safe to retry even if the first reply was lost.
+    try {
+      await grantCredits(userId, cost, "refund", jobId)
+        .catch(() => grantCredits(userId, cost, "refund", jobId));
+    } catch (error) {
+      console.error("[generate] unconfirmed insert refund", jobId, error);
+      return NextResponse.json(
+        { error: "Refund not confirmed. Check your balance and contact support before retrying." },
+        { status: 503 },
+      );
+    }
     return NextResponse.json(
       { error: "Failed to persist generation; credits refunded" },
       { status: 500 },
@@ -259,17 +268,25 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    await supabase
+    // Failure and refund are atomic in the database.
+    const { data: failed, error } = await supabase
       .from("generations")
       .update({
         status: "failed",
         error_message: userMessage,
         completed_at: new Date().toISOString(),
       })
-      .eq("id", gen.id);
-    await grantCredits(userId, cost, "refund", gen.id).catch((refundErr) => {
-      console.error("[generate] refund-after-submit-failure failed:", refundErr);
-    });
+      .eq("id", gen.id)
+      .eq("status", "pending")
+      .select("id")
+      .maybeSingle();
+    if (error || !failed) {
+      console.error("[generate] unconfirmed submission refund", gen.id, error);
+      return NextResponse.json(
+        { error: "Refund not confirmed. Check your history and contact support before retrying." },
+        { status: 503 },
+      );
+    }
     return NextResponse.json({ error: userMessage }, { status: 502 });
   }
 
@@ -281,7 +298,8 @@ export async function POST(req: NextRequest) {
       fal_status_url: submitted.statusUrl,
       fal_response_url: submitted.responseUrl,
     })
-    .eq("id", gen.id);
+    .eq("id", gen.id)
+    .eq("status", "pending");
 
   if (runUpdateError) {
     // Most common cause: migration `20260509_add_fal_queue_urls.sql` hasn't been
