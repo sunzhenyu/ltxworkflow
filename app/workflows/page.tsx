@@ -1,3 +1,4 @@
+import LocalExport from "@/components/LocalExport";
 import type { Metadata } from "next";
 import Link from "next/link";
 import Nav from "@/components/Nav";
@@ -5,12 +6,12 @@ import Footer from "@/components/Footer";
 import WorkflowBuilder from "@/components/WorkflowBuilder";
 
 export const metadata: Metadata = {
-  title: "LTX 2.3 ComfyUI Workflows: Download T2V, I2V, HDR & ICLoRA",
-  description: "Download official LTX 2.3 ComfyUI workflow JSON files: Single Stage Distilled, Two Stage Distilled, ICLoRA Union Control, Motion Track, and HDR. Plus VRAM-based configurator to pick the right workflow.",
+  title: "LTX 2.5 & 2.3 ComfyUI Workflows: Download T2V, I2V, HDR & ICLoRA",
+  description: "Configure local LTX 2.5 and 2.3 I2V JSON or download original 2.3 graphs: Single Stage Distilled, Two Stage Distilled, ICLoRA Union Control, Motion Track, and HDR. Plus VRAM-based configurator to pick the right workflow.",
   alternates: { canonical: "https://ltxworkflow.com/workflows" },
   openGraph: {
-    title: "LTX 2.3 ComfyUI Workflows — T2V, I2V, HDR & ICLoRA",
-    description: "All official LTX 2.3 ComfyUI workflows in one place: Distilled, Two-Stage, ICLoRA Union Control, Motion Track, and HDR. Drag into ComfyUI to start.",
+    title: "LTX 2.5 & 2.3 ComfyUI Workflows — T2V, I2V, HDR & ICLoRA",
+    description: "LTX 2.5 and 2.3 I2V presets plus original graphs: Distilled, Two-Stage, ICLoRA Union Control, Motion Track, and HDR. Drag into ComfyUI to start.",
     url: "https://ltxworkflow.com/workflows",
     type: "website",
   },
@@ -23,8 +24,7 @@ const workflows = [
     tags: ["T2V", "I2V", "Distilled", "Beginner"],
     vram: "16GB+",
     steps: "8 steps, CFG=1",
-    useCase: "Start here. Text-to-video and image-to-video in one workflow using the distilled model. Fastest generation, works on 16GB VRAM with FP8.",
-    requires: ["taeltx2_3.safetensors (VAE)", "ltx-2.3-22b-distilled-1.1_transformer_only_fp8_scaled.safetensors (16GB) or ltx-2.3-22b-distilled-1.1.safetensors (32GB)"],
+    useCase: "Start here. Text-to-video and image-to-video in one workflow using the distilled model. Fastest generation, verify memory before running.",
   },
   {
     name: "T2V / I2V Two Stage Distilled",
@@ -33,7 +33,6 @@ const workflows = [
     vram: "16GB+",
     steps: "8 steps + upscale",
     useCase: "Two-stage pipeline: generate at low resolution then upscale 2× with the spatial upscaler. Better quality at higher resolution.",
-    requires: ["taeltx2_3.safetensors (VAE)", "ltx-2.3-22b-distilled-1.1_transformer_only_fp8_scaled.safetensors (16GB) or ltx-2.3-22b-distilled-1.1.safetensors (32GB)", "ltx-2.3-spatial-upscaler-x2-1.0.safetensors"],
   },
   {
     name: "ICLoRA Union Control Distilled",
@@ -42,7 +41,6 @@ const workflows = [
     vram: "16GB+",
     steps: "8 steps, CFG=1",
     useCase: "Image-conditioned LoRA with union control net. Apply a LoRA and control signal simultaneously for precise video generation from a reference image.",
-    requires: ["taeltx2_3.safetensors (VAE)", "ltx-2.3-22b-distilled-1.1_transformer_only_fp8_scaled.safetensors (16GB) or ltx-2.3-22b-distilled-1.1.safetensors (32GB)", "A compatible LTX 2.3 LoRA file"],
   },
   {
     name: "ICLoRA Motion Track Distilled",
@@ -51,7 +49,6 @@ const workflows = [
     vram: "16GB+",
     steps: "8 steps, CFG=1",
     useCase: "Motion tracking with ICLoRA. Define motion trajectories to control how objects or subjects move through the generated video.",
-    requires: ["taeltx2_3.safetensors (VAE)", "ltx-2.3-22b-distilled-1.1_transformer_only_fp8_scaled.safetensors (16GB) or ltx-2.3-22b-distilled-1.1.safetensors (32GB)", "A compatible LTX 2.3 LoRA file"],
   },
   {
     name: "ICLoRA HDR Distilled",
@@ -60,12 +57,6 @@ const workflows = [
     vram: "16GB+",
     steps: "8 steps, CFG=1",
     useCase: "Generate HDR video with enhanced dynamic range. Uses the ICLoRA HDR LoRA and Gemma 3 text encoder for better color grading and highlight/shadow detail.",
-    requires: [
-      "ltx-2.3-22b-dev.safetensors",
-      "comfy_gemma_3_12B_it.safetensors (text encoder)",
-      "ltx-2.3-22b-ic-lora-hdr-0.9.safetensors",
-      "ltx-2.3-22b-distilled-lora-384-1.1.safetensors",
-    ],
   },
 ];
 
@@ -75,24 +66,23 @@ export default function WorkflowsPage() {
       <Nav activeHref="/workflows" />
 
       <div className="space-y-2">
-        <h1 className="text-3xl font-extrabold">LTX 2.3 ComfyUI Workflow Configurator</h1>
+        <h1 className="text-3xl font-extrabold">LTX 2.5 & 2.3 ComfyUI Workflow Configurator</h1>
         <p className="text-gray-400">
-          Select your model, resolution, and generation mode — we&apos;ll recommend the right official workflow and tell you exactly which nodes to update.
-          All workflows require <strong className="text-gray-200">taeltx2_3.safetensors</strong> (VAE) or <strong className="text-gray-200">comfy_gemma_3_12B_it.safetensors</strong> —{" "}
-          <Link href="/models" className="text-violet-400 hover:text-violet-300 underline">download models here</Link> first.
+          Configure a local graph below or <Link className="underline" href="/workflow-checker">inspect your existing JSON</Link>.
         </p>
         <p className="text-xs text-gray-600">
           Available: ltx-2.3_t2v_i2v_single_stage_distilled_full.json · ltx-2.3_t2v_i2v_two_stage_distilled.json · ltx-2.3_iclora_union_control_distilled.json · ltx-2.3_iclora_motion_track_distilled.json · ltx-2.3_iclora_hdr_distilled.json
         </p>
       </div>
 
-      <WorkflowBuilder />
+      <LocalExport />
+      <details><summary className="text-violet-300 cursor-pointer">Advanced 2.3 planning · manual edits</summary><WorkflowBuilder /></details>
 
       <section className="space-y-4">
         <div className="border-t border-gray-800 pt-6">
-          <h2 className="text-xl font-bold mb-1">Official Workflow Templates</h2>
+          <h2 className="text-xl font-bold mb-1">Original 2.3 Workflow Templates</h2>
           <p className="text-gray-400 text-sm">
-            Download official LTX 2.3 ComfyUI workflow JSON files from Lightricks.
+            Original Lightricks graphs for LTX 2.3. Memory tiers are estimates only.
             Drag any <strong className="text-gray-200">.json</strong> file into ComfyUI to load it instantly.
           </p>
           <div className="flex gap-3 pt-3">
@@ -122,18 +112,7 @@ export default function WorkflowsPage() {
               <span className="text-xs bg-gray-800 text-gray-500 px-2 py-0.5 rounded-full">{w.steps}</span>
             </div>
 
-            <div className="space-y-1">
-              <p className="text-xs text-gray-500 font-medium">Requires:</p>
-              <ul className="space-y-0.5">
-                {w.requires.map((r) => (
-                  <li key={r} className="text-xs text-gray-500 flex gap-1.5 items-start">
-                    <span className="text-green-500 shrink-0 mt-0.5">✓</span>
-                    <code className="break-all">{r}</code>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
+            <p className="text-xs text-amber-200">Original, unmodified. Select the input, checkpoint, Gemma, LoRA paths and output size manually. {w.file.includes("Two_Stage")?"Original x2 is 1.0, configured Comfy export uses 1.1.":w.file.includes("Single_Stage")?"References dev, full Gemma and unversioned LoRA.":"Verify custom nodes and control inputs."}</p>
             <code className="text-xs text-green-400 bg-gray-800 px-2 py-1 rounded font-mono break-all">{w.file}</code>
 
             <a
@@ -141,7 +120,7 @@ export default function WorkflowsPage() {
               download
               className="text-center text-xs bg-violet-700 hover:bg-violet-600 text-white py-2 rounded-lg transition-colors font-medium"
             >
-              Download JSON →
+              Original JSON ↓
             </a>
           </div>
         ))}
@@ -154,7 +133,7 @@ export default function WorkflowsPage() {
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {[
-            { q: "First time with LTX 2.3?", a: "Single Stage Distilled", detail: "Fastest setup. Works on 16GB VRAM with FP8. T2V + I2V in one workflow." },
+            { q: "First time with LTX 2.3?", a: "Single Stage Distilled", detail: "Fastest setup. Check memory first. T2V + I2V in one workflow." },
             { q: "Want higher resolution output?", a: "Two Stage Distilled", detail: "Generate at low res, then upscale 2× with the spatial upscaler model." },
             { q: "Have a LTX 2.3 LoRA?", a: "ICLoRA Union Control", detail: "Apply LoRA + control signal together. Use with a reference image." },
             { q: "Want to control motion paths?", a: "ICLoRA Motion Track", detail: "Draw motion trajectories to control how subjects move in the video." },
@@ -172,9 +151,9 @@ export default function WorkflowsPage() {
       <div className="bg-gray-900 rounded-xl p-5 space-y-2">
         <h2 className="font-bold text-sm">Custom Workflow Generator</h2>
         <p className="text-sm text-gray-400">
-          Generate a personalized ComfyUI LTX 2.3 workflow JSON with your own prompt, resolution, VRAM, and model settings.
+          Set a prompt, duration and seed for LTX 2.3 or 2.5.
         </p>
-        <Link href="/">
+        <Link href="#workflow">
           <button className="mt-2 bg-violet-600 hover:bg-violet-500 text-white px-5 py-2 rounded-lg text-sm font-semibold transition-colors">
             Open Workflow Generator →
           </button>

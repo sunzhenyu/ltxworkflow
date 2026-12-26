@@ -18,7 +18,7 @@ function SignInContent() {
       <div className="w-full max-w-md bg-gray-900 rounded-2xl p-8 space-y-6">
         <div className="text-center space-y-1">
           <span className="text-violet-400 font-bold text-xl">ltx workflow</span>
-          <p className="text-gray-400 text-sm">Sign in to generate LTX 2.3 videos online</p>
+          <p className="text-gray-400 text-sm">Sign in for your balance and video history</p>
         </div>
 
         <button

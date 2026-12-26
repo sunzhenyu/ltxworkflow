@@ -26,7 +26,7 @@ export default function PrivacyPage() {
             <ul className="text-gray-400 space-y-1">
               <li>Account information (email, name) when you sign in via Google OAuth or email/password</li>
               <li>Workflow data you save to the cloud (stored in Supabase)</li>
-              <li>Usage analytics via Google Analytics (page views, session duration)</li>
+              <li>Optional Google Analytics records page views, feature use, workflow check counts and voluntary run outcomes. The checker processes files and inventory in this tab. We do not send their contents, file paths or prompts to analytics.</li>
               <li>Cookies for authentication and preferences</li>
             </ul>
           </section>
@@ -70,7 +70,7 @@ export default function PrivacyPage() {
             <ul className="text-gray-400 space-y-1">
               <li>Access your personal data</li>
               <li>Request deletion of your account and data</li>
-              <li>Opt out of analytics tracking (via browser settings)</li>
+              <li>Enable or disable usage analytics at the bottom of the page. Checkout drafts keep text and settings in this tab for restoration within 30 minutes.</li>
             </ul>
           </section>
 

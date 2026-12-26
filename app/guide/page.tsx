@@ -41,9 +41,9 @@ const steps = [
     ],
   },
   {
-    title: "4. Download Required VAE",
-    content: "The TAE (Tiny AutoEncoder) is required for all LTX 2.3 workflows. Place in ComfyUI/models/vae/. For audio-conditioned workflows, also download the Audio VAE.",
-    code: "# Required — Download from: https://huggingface.co/Kijai/LTX2.3_comfy\n# File: taeltx2_3.safetensors → ComfyUI/models/vae/\n\n# Audio-to-video workflows only:\n# File: LTX23_audio_vae_bf16.safetensors → ComfyUI/models/vae/",
+    title: "4. Match the VAE",
+    content: "The TAE (Tiny AutoEncoder) is a lightweight preview decoder for graphs that request it. Place in ComfyUI/models/vae/. For audio-conditioned workflows, also download the Audio VAE.",
+    code: "# Preview — Download from: https://huggingface.co/Kijai/LTX2.3_comfy\n# File: taeltx2_3.safetensors → ComfyUI/models/vae/\n\n# Audio-to-video workflows only:\n# File: LTX23_audio_vae_bf16.safetensors → ComfyUI/models/vae/",
   },
   {
     title: "5. Download the Gemma 3 12B Text Encoder",
@@ -108,7 +108,7 @@ export default async function GuidePage() {
           { "@type": "HowToStep", "name": "Install ComfyUI", "text": "Clone ComfyUI and install dependencies." },
           { "@type": "HowToStep", "name": "Install ComfyUI-LTXVideo nodes", "text": "Install official Lightricks nodes via ComfyUI Manager." },
           { "@type": "HowToStep", "name": "Download LTX 2.3 model", "text": "Download the appropriate checkpoint for your VRAM." },
-          { "@type": "HowToStep", "name": "Download VAE", "text": "Download taeltx2_3.safetensors and place in models/vae/." },
+          { "@type": "HowToStep", "name": "Download VAE", "text": "If requested, download taeltx2_3.safetensors and place in models/vae/." },
           { "@type": "HowToStep", "name": "Download Gemma 3 12B text encoder", "text": "Pick the FP4-mixed, FP8-scaled, or BF16 Gemma 3 12B file by VRAM and place in models/text_encoders/." },
           { "@type": "HowToStep", "name": "Load a workflow", "text": "Generate a JSON in the ComfyUI Workflow Configurator and drag it into ComfyUI." },
           { "@type": "HowToStep", "name": "Use IC-LoRAs", "text": "Install IC-LoRAs into models/loras/ and load through LTXICLoRALoaderModelOnly for Union Control, Motion Track, HDR, or LipDub." },

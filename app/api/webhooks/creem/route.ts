@@ -33,7 +33,8 @@ export async function POST(request: NextRequest) {
     const body = await request.text();
     const signature = request.headers.get("creem-signature");
 
-    if (process.env.CREEM_WEBHOOK_SECRET) {
+    if (!process.env.CREEM_WEBHOOK_SECRET) return NextResponse.json({error:"Verification unavailable"},{status:503});
+    {
       const expected = crypto
         .createHmac("sha256", process.env.CREEM_WEBHOOK_SECRET)
         .update(body)
@@ -72,7 +73,7 @@ export async function POST(request: NextRequest) {
 
         const customer = (obj.customer as Record<string, unknown> | undefined) || {};
 
-        if (userId) {
+        if (userId && (isLifetime || isLegacyOneTime)) {
           await supabase.from("user_subscriptions").upsert({
             user_id: userId,
             email: customer.email,
@@ -162,8 +163,8 @@ export async function POST(request: NextRequest) {
 
         const tier = findTierByProductId(productId);
         if (tier && tier.type === "subscription" && userId && subId) {
-          const periodKey =
-            (obj.current_period_start as string) || String(Date.now());
+          const periodKey = (obj.current_period_start as string) || event.id;
+          if (!periodKey) throw Error("Renewal needs a stable reference");
           const result = await grantPurchaseCreditsIdempotent(
             userId,
             tier.credits,

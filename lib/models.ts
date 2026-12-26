@@ -5,7 +5,7 @@ export type ModelVariant = {
   size: string;
   vram: number;
   vramMax?: number;
-  type: "full" | "distilled" | "fp8" | "lora" | "gguf";
+  type: "full" | "distilled" | "fp8" | "int8" | "nvfp4" | "lora" | "gguf";
   hfUrl: string;
   description: string;
   badge?: string;
@@ -896,13 +896,11 @@ export const MODELS: ModelVariant[] = [
     vram: 2,
     type: "lora",
     hfUrl: "https://huggingface.co/Kijai/LTX2.3_comfy/blob/main/vae/taeltx2_3.safetensors",
-    description: "VAE by Kijai. Required for all ComfyUI workflows. Place in models/vae/.",
-    badge: "Required",
-    recommendation: "Required for all setups. Download this first regardless of your VRAM.",
-    technicalNotes:
-      "taeltx2_3.safetensors is the Tiny AutoEncoder (TAE) for LTX 2.3 — a distilled, much smaller replacement for the original full VAE. The 'tae' prefix marks it as a tiny encoder/decoder pair shipped specifically for ComfyUI's pipeline; the file is around half a gigabyte versus several gigabytes for a full VAE.\n\nEvery LTX 2.3 ComfyUI workflow — T2V, I2V, two-stage, IC-LoRA — references this exact filename in its LoadVAE / VAELoader node. The string is hardcoded in published workflow JSONs, so the filename matters: do not rename, do not substitute, and do not move it out of models/vae/.\n\nThe TAE handles both the encoder (image → latents for I2V) and the decoder (latents → frames at the end of inference). Quality-wise it is calibrated against the full VAE so artifacts are minimal, but if you see banding or color drift on long clips, the standalone BF16 video VAE is the heavier alternative.",
-    whenToChoose:
-      "This is not an alternative — it is required. Every workflow on this site, every ComfyUI workflow shipped by Lightricks or the community, and every IC-LoRA pipeline loads taeltx2_3.safetensors. Download it first regardless of which transformer/quant you pick.\n\nThe one case where you would use something else is if a workflow explicitly references LTX23_video_vae_bf16.safetensors — that is the BF16 standalone video VAE, used by a small number of two-stage or HDR workflows that need the heavier decoder.",
+    description: "Tiny preview decoder for LTX 2.3. Place in models/vae/ only when the graph requests it.",
+    badge: "Preview",
+    recommendation: "Check VAELoader. A full checkpoint can supply its own decoder.",
+    technicalNotes: "For lightweight preview use TAELTX. For final output follow the full decoder path in the workflow. The Comfy 2.3 I2V preset uses the full dev checkpoint.",
+    whenToChoose: "Use this file if your graph requests taeltx2_3.safetensors. A missing video VAE or audio VAE may require a different file.",
     knownIssues: [
       {
         error: "VAELoader: file not found / 'taeltx2_3.safetensors not in list'",
@@ -1511,7 +1509,7 @@ export const MODELS: ModelVariant[] = [
     size: "21.50 GB",
     vram: 24,
     vramMax: 32,
-    type: "fp8",
+    type: "int8",
     hfUrl: "https://huggingface.co/Lightricks/LTX-2.5/blob/main/diffusion_models/ltx-2.5-22b-dev-transformer-comfy-int8-convrot.safetensors",
     description: "Official INT8 convrot quantized dev transformer — the first-party ComfyUI quant for LTX 2.5 (filename literally says 'comfy'). Unlike LTX 2.3, there is no separate FP8 build and no Kijai fork for 2.5; this is the smallest official dev checkpoint. Pairs with a ~15.37GB+ Gemma 4 text encoder, so a fully-official pipeline needs well above 24GB. Repo is gated.",
     badge: "Official INT8",
@@ -1544,10 +1542,10 @@ export const MODELS: ModelVariant[] = [
     size: "21.50 GB",
     vram: 24,
     vramMax: 32,
-    type: "fp8",
+    type: "int8",
     hfUrl: "https://huggingface.co/Lightricks/LTX-2.5/blob/main/diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
     description: "Official INT8 convrot quantized distilled transformer for LTX 2.5 — the first-party ComfyUI quant. Fastest official 2.5 inference path. Pairs with a ~15.37GB+ Gemma 4 text encoder, so a fully-official pipeline needs well above 24GB. Repo is gated.",
-    badge: "16GB-adjacent",
+    badge: "INT8 · offload may be needed",
     isNew: true,
     family: "2.5",
     gated: true,
@@ -1562,7 +1560,7 @@ export const MODELS: ModelVariant[] = [
     size: "18.72 GB",
     vram: 24,
     vramMax: 32,
-    type: "fp8",
+    type: "nvfp4",
     hfUrl: "https://huggingface.co/Lightricks/LTX-2.5/blob/main/diffusion_models/ltx-2.5-22b-distilled-transformer-nvfp4.safetensors",
     description: "Official NVFP4 quantized distilled transformer — the smallest official 2.5 checkpoint. Native NVFP4 matmul on Blackwell (RTX 50xx); falls back to a slower path on older GPUs. Repo is gated.",
     badge: "Smallest Official",
@@ -1874,7 +1872,7 @@ export const MODELS: ModelVariant[] = [
     vram: 16,
     type: "gguf",
     hfUrl: "https://huggingface.co/Abiray/LTX-2.5-Distilled-GGUF/blob/main/LTX-2.5-Distilled-Q3_K_S.gguf",
-    description: "Community Q3_K_S GGUF quantization of the LTX 2.5 distilled transformer. Not gated — no HuggingFace license click-through required. Smallest quant in this line; expect more quality loss than Q4_K_M/Q6_K. Requires the ComfyUI-GGUF custom node to load. Place in models/checkpoints/.",
+    description: "Community Q3_K_S GGUF quantization of the LTX 2.5 distilled transformer. Not gated — no HuggingFace license click-through required. Smallest quant in this line; expect more quality loss than Q4_K_M/Q6_K. Requires the ComfyUI-GGUF custom node to load. Place in models/diffusion_models/.",
     badge: "16GB GGUF",
     isNew: true,
     family: "2.5",
@@ -1891,7 +1889,7 @@ export const MODELS: ModelVariant[] = [
     vramMax: 24,
     type: "gguf",
     hfUrl: "https://huggingface.co/Abiray/LTX-2.5-Distilled-GGUF/blob/main/LTX-2.5-Distilled-Q4_K_M.gguf",
-    description: "Community Q4_K_M GGUF quantization of the LTX 2.5 distilled transformer — the commonly recommended balance point between size and quality in the GGUF quant family. Not gated. Requires the ComfyUI-GGUF custom node to load. Place in models/checkpoints/.",
+    description: "Community Q4_K_M GGUF quantization of the LTX 2.5 distilled transformer — the commonly recommended balance point between size and quality in the GGUF quant family. Not gated. Requires the ComfyUI-GGUF custom node to load. Place in models/diffusion_models/.",
     badge: "Recommended GGUF",
     isNew: true,
     family: "2.5",
@@ -1905,7 +1903,7 @@ export const MODELS: ModelVariant[] = [
     vram: 24,
     type: "gguf",
     hfUrl: "https://huggingface.co/Abiray/LTX-2.5-Distilled-GGUF/blob/main/LTX-2.5-Distilled-Q6_K.gguf",
-    description: "Community Q6_K GGUF quantization of the LTX 2.5 distilled transformer — closer to full quality than Q4_K_M at a larger size. Not gated. Requires the ComfyUI-GGUF custom node to load. Place in models/checkpoints/.",
+    description: "Community Q6_K GGUF quantization of the LTX 2.5 distilled transformer — closer to full quality than Q4_K_M at a larger size. Not gated. Requires the ComfyUI-GGUF custom node to load. Place in models/diffusion_models/.",
     isNew: true,
     family: "2.5",
     gated: false,
@@ -1919,7 +1917,7 @@ export const MODELS: ModelVariant[] = [
     vramMax: 32,
     type: "gguf",
     hfUrl: "https://huggingface.co/Abiray/LTX-2.5-Distilled-GGUF/blob/main/LTX-2.5-Distilled-Q8_0.gguf",
-    description: "Community Q8_0 GGUF quantization of the LTX 2.5 distilled transformer — the highest-fidelity GGUF quant, close to the official int8-convrot checkpoint in size. Not gated. Requires the ComfyUI-GGUF custom node to load. Place in models/checkpoints/.",
+    description: "Community Q8_0 GGUF quantization of the LTX 2.5 distilled transformer — the highest-fidelity GGUF quant, close to the official int8-convrot checkpoint in size. Not gated. Requires the ComfyUI-GGUF custom node to load. Place in models/diffusion_models/.",
     isNew: true,
     family: "2.5",
     gated: false,

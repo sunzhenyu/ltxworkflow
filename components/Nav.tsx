@@ -3,7 +3,8 @@ import NavClient, { type NavLink } from "@/components/NavClient";
 
 const links: NavLink[] = [
   // Primary CTA — the paid feature, drawn as a button so users see it first.
-  { href: "/generate", label: "Generate", primary: true },
+  { href: "/workflow-checker", label: "Check JSON", primary: true },
+  {href:"/generate",label:"Online & history"},
   { href: "/models", label: "Downloads" },
   { href: "/workflows", label: "Workflows" },
   { href: "/pricing", label: "Pricing" },

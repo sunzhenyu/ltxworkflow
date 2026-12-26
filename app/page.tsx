@@ -1,12 +1,15 @@
-import Logo from "@/components/Logo";
+import LocalExport from "@/components/LocalExport";
+import ServiceNotice from "@/components/ServiceNotice";
+
 import Nav from "@/components/Nav";
 import Footer from "@/components/Footer";
 import Link from "next/link";
 import ModelCards from "@/components/ModelCards";
 import VramMatcher from "@/components/VramMatcher";
-import WorkflowBuilder from "@/components/WorkflowBuilder";
+
 import EmailSubscribe from "@/components/EmailSubscribe";
 
+export const dynamic="force-dynamic";
 export default function Home() {
 
   return (
@@ -16,10 +19,10 @@ export default function Home() {
         "@type": "SoftwareApplication",
         "name": "LTX Workflow — ComfyUI Workflow Generator for LTX 2.5 & LTX 2.3",
         "url": "https://ltxworkflow.com",
-        "description": "Download LTX 2.5 and LTX 2.3 models matched to your GPU VRAM, generate ComfyUI workflow JSON for LTX 2.3, or run image-to-video online with either model.",
+        "description": "Download LTX 2.5 and LTX 2.3 models matched to your GPU VRAM, generate ComfyUI workflow JSON for LTX 2.3, or check local image-to-video graphs.",
         "applicationCategory": "MultimediaApplication",
         "operatingSystem": "Web",
-        "featureList": ["T2V workflow generation", "I2V workflow generation", "FP8 model matching", "LoRA workflow support", "VRAM-based GPU matching", "ICLoRA Union Control", "ICLoRA Motion Track", "HDR workflow"],
+        "featureList": ["Manual T2V templates", "I2V workflow generation", "FP8 model matching", "LoRA workflow support", "VRAM-based GPU matching", "ICLoRA Union Control", "ICLoRA Motion Track", "HDR workflow"],
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
       })}} />
       <Nav />
@@ -30,10 +33,7 @@ export default function Home() {
           <span className="text-violet-400">LTX 2.3</span>{" "}in ComfyUI — Match Your VRAM, Fix Missing Files, Generate the Workflow
         </h1>
         <p className="text-gray-400 max-w-2xl mx-auto text-lg">
-          Stuck on a missing <strong className="text-gray-200">taeltx2_3.safetensors</strong>, an out-of-memory error, or the wrong checkpoint for your GPU?
-          Pick a model family and your VRAM — LTX 2.5&apos;s gated Gemma 4 files need 24GB+ unless you use the GGUF
-          path, LTX 2.3&apos;s FP8 fits 16GB — get the exact files you need, and generate a
-          ready-to-import <strong className="text-gray-200">ComfyUI workflow JSON</strong> for LTX 2.3 in under 2 minutes. T2V, I2V, LoRA, and spatial upscaler all supported.
+          Find your model files, inspect a workflow or export a local image-to-video graph.
         </p>
 
         {/* Featured Badges */}
@@ -67,10 +67,10 @@ export default function Home() {
 
         <div className="flex gap-3 justify-center flex-wrap pt-3">
           <Link
-            href="/generate"
+            href="/workflow-checker"
             className="bg-amber-500 hover:bg-amber-400 text-gray-950 font-semibold px-5 py-2.5 rounded-lg text-sm transition-colors inline-flex items-center gap-2"
           >
-            ▶ Try LTX 2.5 & 2.3 Online — Free
+            Check a workflow JSON
           </Link>
           <Link
             href="#vram"
@@ -87,9 +87,10 @@ export default function Home() {
         </div>
       </section>
 
+      <ServiceNotice />
       <VramMatcher />
       <ModelCards />
-      <WorkflowBuilder />
+      <LocalExport />
 
       <EmailSubscribe />
 

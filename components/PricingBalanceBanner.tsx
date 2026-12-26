@@ -13,7 +13,7 @@ export default function PricingBalanceBanner() {
 
   useEffect(() => {
     if (status !== "authenticated") {
-      setBalance(null);
+
       return;
     }
     let cancelled = false;
@@ -29,13 +29,13 @@ export default function PricingBalanceBanner() {
     };
   }, [status]);
 
-  if (balance === null) return null;
+  if (status!=="authenticated" || balance === null) return null;
   return (
     <p className="text-sm text-emerald-300">
       You currently have <strong>{balance}</strong>{" "}
       {balance === 1 ? "credit" : "credits"}.{" "}
       <Link href="/generate" className="underline hover:text-emerald-200">
-        Use them on /generate
+        View history
       </Link>
       .
     </p>

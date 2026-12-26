@@ -1,7 +1,9 @@
+import { online, paused } from "@/lib/service";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { auth } from "@/auth";
 import {
+  hasPurchased,
   ALLOWED_DURATIONS,
   aspectsForModel,
   creditCostFor,
@@ -36,10 +38,13 @@ const MAX_PROMPT_CHARS = 1000;
 const MAX_IN_FLIGHT_PER_USER = 1;
 
 export async function POST(req: NextRequest) {
+  if (!online()) return paused();
   const session = await auth();
   if (!session?.user?.email) {
     return NextResponse.json({ error: "Sign in required" }, { status: 401 });
   }
+  if(!await hasPurchased(session.user.email))return NextResponse.json({error:"A paid credit purchase is required."},{status:402});
+
   const userId = session.user.email;
 
   let body: Record<string, unknown>;
@@ -144,8 +149,8 @@ export async function POST(req: NextRequest) {
   const resolution: Resolution = resolutionRaw;
 
   // ── Cost + deduction ────────────────────────────────────────────────────
-  // No premium gating — anyone with sufficient credits can use any model.
-  // (Earlier policy was Fast-only for free trial; reversed per user direction.)
+  // All variants share the purchase check above and the atomic balance check below.
+
   const cost = creditCostFor({
     model: modelKey,
     durationSeconds: durationSeconds as Duration,

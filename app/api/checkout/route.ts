@@ -1,7 +1,10 @@
+import { findTierByProductId } from "@/lib/pricing";
+import { checkout, paused } from "@/lib/service";
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 
 export async function GET(request: NextRequest) {
+  if (!checkout()) return paused();
   const apiKey = process.env.CREEM_API_KEY;
   const productId = request.nextUrl.searchParams.get('productId');
 
@@ -9,7 +12,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'CREEM_API_KEY not configured' }, { status: 500 });
   }
 
-  if (!productId) {
+  const tier = findTierByProductId(productId);
+  if (!productId || !tier || tier.hidden) {
     return NextResponse.json({ error: 'productId is required' }, { status: 400 });
   }
 
@@ -43,7 +47,7 @@ export async function GET(request: NextRequest) {
     const data = await response.json();
 
     if (!response.ok) {
-      return NextResponse.json({ error: 'Failed to create checkout', details: data }, { status: response.status });
+      return NextResponse.json({ error: 'Failed to create checkout' }, { status: response.status });
     }
 
     const checkoutUrl = data.checkout_url || data.url || data.redirect_url;
@@ -51,11 +55,11 @@ export async function GET(request: NextRequest) {
       return NextResponse.redirect(checkoutUrl);
     }
 
-    return NextResponse.json(data);
-  } catch (error) {
+    return NextResponse.json({error:"Checkout unavailable"},{status:502});
+  } catch {
     return NextResponse.json({
       error: 'Failed to create checkout',
-      details: error instanceof Error ? error.message : 'Unknown error',
+
     }, { status: 500 });
   }
 }

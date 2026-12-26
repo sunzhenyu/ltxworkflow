@@ -29,8 +29,8 @@ export default function TermsPage() {
           <section>
             <h2 className="text-xl font-bold text-gray-100">Service Description</h2>
             <p className="text-gray-400">
-              ltxworkflow.com provides tools for generating ComfyUI workflow JSON files for LTX 2.3 video generation models.
-              We also provide model download links, setup guides, and AI-powered prompt enhancement.
+              ltxworkflow.com provides tools for generating ComfyUI workflow JSON files for LTX 2.5 and 2.3 video generation models.
+              We also provide model download links, setup guides, and a local JSON checker.
             </p>
           </section>
 
@@ -52,14 +52,14 @@ export default function TermsPage() {
               However, we may store your workflows in the cloud if you choose to save them.
             </p>
             <p className="text-gray-400">
-              LTX 2.3 models are provided by Lightricks under their respective licenses. We are not affiliated with Lightricks.
+              LTX 2.5 and 2.3 models are provided by Lightricks under their respective licenses. We are not affiliated with Lightricks.
             </p>
           </section>
 
           <section>
             <h2 className="text-xl font-bold text-gray-100">Disclaimer of Warranties</h2>
             <p className="text-gray-400">
-              The service is provided "as is" without warranties of any kind. We do not guarantee:
+              The service is provided &quot;as is&quot; without warranties of any kind. We do not guarantee:
             </p>
             <ul className="text-gray-400 space-y-1">
               <li>Uninterrupted or error-free operation</li>

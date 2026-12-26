@@ -24,9 +24,9 @@ export default function ModelCards() {
 
         <div className="bg-gray-900 rounded-xl p-6 flex flex-col gap-3">
           <div>
-            <p className="text-base font-bold text-gray-100">LTX 2.3 ComfyUI Workflow JSON</p>
+            <p className="text-base font-bold text-gray-100">LTX 2.5 &amp; 2.3 ComfyUI Workflow JSON</p>
             <p className="text-xs text-gray-400 mt-1">
-              Official workflow JSON files from Lightricks — T2V, I2V, two-stage upscaler,
+              Local I2V presets and manual templates — T2V, I2V, two-stage upscaler,
               ICLoRA motion tracking. Drag into ComfyUI to load.
             </p>
           </div>

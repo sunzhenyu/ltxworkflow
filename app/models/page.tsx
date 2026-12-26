@@ -1,3 +1,5 @@
+import VramMatcher from "@/components/VramMatcher";
+import FileFinder from "@/components/FileFinder";
 import type { Metadata } from "next";
 import Link from "next/link";
 import Nav from "@/components/Nav";
@@ -19,9 +21,9 @@ export const metadata: Metadata = {
 const LTX_25_GROUPS = [
   {
     id: "25-16gb",
-    label: "LTX 2.5 · 16GB VRAM — Community GGUF (only path that fits)",
+    label: "LTX 2.5 · 16GB VRAM — Community GGUF (offload candidate)",
     ids: ["ltx25-distilled-gguf-q3ks", "ltx25-distilled-gguf-q4km", "ltx25-gemma4-gguf-q5km", "ltx25-gemma4-gguf-q4km", "ltx25-gemma4-gguf-q2k"],
-    note: "The official LTX 2.5 files alone need 34GB+ combined (int8-convrot transformer + Gemma 4 text encoder), so 16GB cards must use community GGUF quants for both the transformer and the text encoder. Requires the ComfyUI-GGUF custom node.",
+    note: "The official LTX 2.5 files alone need 34GB+ combined (int8-convrot transformer + Gemma 4 text encoder), so 16GB cards can try community GGUF quants for both the transformer and the text encoder. Requires the ComfyUI-GGUF custom node.",
   },
   {
     id: "25-24gb",
@@ -191,7 +193,7 @@ const VRAM_GROUPS = [
       "ltx23-spatial-upscaler-x15",
       "ltx23-temporal-upscaler",
     ],
-    note: "taeltx2_3.safetensors (VAE) is required for all setups. Audio VAE enables audio-conditioned workflows. The Pruna VAE is an optional drop-in faster decoder. Upscalers are optional — place in models/latent_upscale_models/.",
+    note: "taeltx2_3.safetensors is a preview decoder for graphs that request it. Audio VAE enables audio-conditioned workflows. The Pruna VAE is an optional drop-in faster decoder. Upscalers are optional — place in models/latent_upscale_models/.",
   },
 ];
 
@@ -223,11 +225,11 @@ export default function ModelsPage() {
           Download LTX 2.5 and LTX 2.3 model files for ComfyUI with direct HuggingFace links — organized by GPU VRAM.
           LTX 2.5&apos;s official files are gated (sign in to HuggingFace and accept the license) and need 24GB+ VRAM
           for even the smallest quant plus text encoder; 16GB cards need the community GGUF path. LTX 2.3 stays fully
-          ungated and fits 16GB with FP8/MXFP8.
+          ungated and may need offloading on 16GB/MXFP8.
         </p>
         <div className="flex gap-3 pt-1 flex-wrap">
-          <Link href="/generate" className="text-sm bg-amber-500 hover:bg-amber-400 text-gray-950 px-4 py-2 rounded-lg transition-colors font-semibold inline-flex items-center gap-1.5">
-            ▶ Try Online — Free
+          <Link href="#vram" className="text-sm bg-amber-500 hover:bg-amber-400 text-gray-950 px-4 py-2 rounded-lg transition-colors font-semibold inline-flex items-center gap-1.5">
+            Choose a setup
           </Link>
           <a href="#ltx25-downloads" className="text-sm bg-amber-600 hover:bg-amber-500 text-white px-4 py-2 rounded-lg transition-colors font-medium">
             LTX 2.5 Models ↓
@@ -241,39 +243,23 @@ export default function ModelsPage() {
         </div>
       </section>
 
-      {/* No GPU? Online generation banner */}
-      <section className="bg-gradient-to-r from-amber-900/30 via-orange-900/20 to-amber-900/30 border border-amber-600/50 rounded-xl p-5 md:p-6 flex flex-col md:flex-row gap-4 items-start md:items-center justify-between">
-        <div className="space-y-1">
-          <h2 className="text-lg md:text-xl font-bold text-white">
-            No GPU? Try LTX 2.3 online — free generation included
-          </h2>
-          <p className="text-sm text-amber-100/80">
-            Skip the 16GB+ VRAM card and ComfyUI setup. Image-to-video, no install, ~30 seconds per clip.
-          </p>
-        </div>
-        <Link
-          href="/generate"
-          className="shrink-0 inline-flex items-center gap-2 bg-amber-500 hover:bg-amber-400 text-gray-950 font-semibold px-5 py-2.5 rounded-lg text-sm transition-colors whitespace-nowrap"
-        >
-          Try free →
-        </Link>
-      </section>
-
+      <FileFinder/>
+      <VramMatcher/>
       {/* Quick Start Guide */}
       <div className="bg-gradient-to-r from-violet-900/30 to-purple-900/30 border border-violet-700/50 rounded-xl p-5 space-y-3">
         <h2 className="text-lg font-bold text-violet-300">Quick Start: 3 Steps to Get Running</h2>
         <ol className="space-y-2 text-sm text-gray-300">
           <li className="flex gap-2">
             <span className="text-violet-400 font-bold shrink-0">1.</span>
-            <span>Download <strong>taeltx2_3.safetensors</strong> (VAE) — required for all workflows</span>
+            <span>Open <Link className="underline" href="/workflows">a matching graph</Link> and inspect its loader list.</span>
           </li>
           <li className="flex gap-2">
             <span className="text-violet-400 font-bold shrink-0">2.</span>
-            <span>Choose your checkpoint: <strong>FP8 v3</strong> (16GB VRAM) or <strong>Official Distilled</strong> (32GB VRAM)</span>
+            <span>Choose one model and encoder path. Match the graph version, loader and access requirements.</span>
           </li>
           <li className="flex gap-2">
             <span className="text-violet-400 font-bold shrink-0">3.</span>
-            <span>Place files in ComfyUI folders: VAE → <code className="text-green-400 bg-gray-900 px-1.5 py-0.5 rounded">models/vae/</code>, Checkpoint → <code className="text-green-400 bg-gray-900 px-1.5 py-0.5 rounded">models/checkpoints/</code></span>
+            <span>Place files in ComfyUI folders: VAE → <code className="text-green-400 bg-gray-900 px-1.5 py-0.5 rounded">models/vae/</code>, UNETLoader → models/diffusion_models/, full checkpoint → <code className="text-green-400 bg-gray-900 px-1.5 py-0.5 rounded">models/checkpoints/</code></span>
           </li>
         </ol>
       </div>
@@ -295,9 +281,9 @@ export default function ModelsPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {models.map((m) => (
                   <div key={m.id} className="bg-gray-900 rounded-xl p-5 flex flex-col gap-2">
-                    <div className="flex items-start justify-between">
+                    <div className="flex flex-wrap gap-2 items-start justify-between">
                       <h3 className="font-semibold text-sm">{m.name}</h3>
-                      <div className="flex gap-1 shrink-0 ml-2">
+                      <div className="flex flex-wrap gap-1">
                         {m.isNew && (
                           <span className="text-xs bg-orange-600 text-white px-2 py-0.5 rounded-full">🔥 New</span>
                         )}
@@ -364,9 +350,9 @@ export default function ModelsPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {models.map((m) => (
                   <div key={m.id} className="bg-gray-900 rounded-xl p-5 flex flex-col gap-2">
-                    <div className="flex items-start justify-between">
+                    <div className="flex flex-wrap gap-2 items-start justify-between">
                       <h3 className="font-semibold text-sm">{m.name}</h3>
-                      <div className="flex gap-1 shrink-0 ml-2">
+                      <div className="flex flex-wrap gap-1">
                         {m.isNew && (
                           <span className="text-xs bg-orange-600 text-white px-2 py-0.5 rounded-full">🔥 New</span>
                         )}
@@ -446,8 +432,8 @@ export default function ModelsPage() {
             </ul>
           </div>
           <div className="space-y-1">
-            <p className="font-medium text-gray-200">Always required</p>
-            <p><strong className="text-gray-300">taeltx2_3.safetensors</strong> (VAE) — place in <code className="text-green-400">models/vae/</code>. Every workflow needs this regardless of which checkpoint you use. For audio-to-video workflows, also download <strong className="text-gray-300">LTX23_audio_vae_bf16.safetensors</strong>.</p>
+            <p className="font-medium text-gray-200">Match the VAE loader</p>
+            <p><strong className="text-gray-300">taeltx2_3.safetensors</strong> (VAE) — place in <code className="text-green-400">models/vae/</code>. Only use this lightweight preview decoder when specified. For audio-to-video workflows, also download <strong className="text-gray-300">LTX23_audio_vae_bf16.safetensors</strong>.</p>
             <a href="https://github.com/Lightricks/ComfyUI-LTXVideo" target="_blank" rel="noopener noreferrer" className="text-violet-400 hover:text-violet-300 underline">
               Official ComfyUI-LTXVideo README →
             </a>
@@ -462,7 +448,7 @@ export default function ModelsPage() {
         </Link>
         <Link href="/workflows" className="bg-gray-900 rounded-xl px-4 py-3 hover:bg-gray-800 transition-colors group">
           <p className="text-sm font-medium text-violet-400 group-hover:text-violet-300">Workflow Templates →</p>
-          <p className="text-xs text-gray-500 mt-0.5">Download ComfyUI workflow JSON for LTX 2.3</p>
+          <p className="text-xs text-gray-500 mt-0.5">Configure local I2V for LTX 2.5 or 2.3</p>
         </Link>
       </div>
 

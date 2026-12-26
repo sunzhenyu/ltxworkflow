@@ -36,19 +36,14 @@ export { WELCOME_CREDITS } from "./credits-constants";
 export type DeductReason = "spend" | "adjust";
 export type GrantReason = "purchase" | "refund" | "adjust";
 
-/**
- * Get the user's current balance. On first call for a new user, lazily grants
- * the welcome credits and logs a `welcome` transaction. Idempotent.
- */
+// A read must never invoke the legacy bonus RPC, even before migration.
 export async function getBalance(userId: string): Promise<number> {
-  const { data, error } = await adminClient.rpc("get_or_init_credits", {
-    p_user_id: userId,
-  });
+  const {data,error} = await adminClient.from("user_credits").select("balance").eq("user_id",userId).maybeSingle();
   if (error) {
     console.error("[credits] getBalance error:", error);
     throw new Error("Failed to fetch credit balance");
   }
-  return typeof data === "number" ? data : 0;
+  return data?.balance ?? 0;
 }
 
 /**
@@ -118,14 +113,7 @@ export async function refundCredits(
   return grantCredits(userId, amount, "refund", refId);
 }
 
-/**
- * Has this user ever paid us money? Used to gate premium models — free trial
- * users (welcome credits only) get LTX 2.3 Fast; everything else needs a
- * past purchase.
- *
- * Defaults to `false` on error — fail closed, never accidentally unlock paid
- * features.
- */
+// Existing grants remain in the ledger. Online use requires a purchase.
 export async function hasPurchased(userId: string): Promise<boolean> {
   const { data, error } = await adminClient
     .from("credit_transactions")

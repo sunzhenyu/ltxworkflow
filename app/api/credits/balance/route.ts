@@ -3,7 +3,7 @@ import { auth } from "@/auth";
 import { getBalance, WELCOME_CREDITS } from "@/lib/credits";
 
 // GET /api/credits/balance — returns the current user's credit balance.
-// First call for a new user lazily grants WELCOME_CREDITS.
+// Read only.
 export async function GET() {
   const session = await auth();
   if (!session?.user?.email) {

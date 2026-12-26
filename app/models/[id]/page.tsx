@@ -1,3 +1,4 @@
+import SetupNotes from "@/components/SetupNotes";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -43,7 +44,8 @@ function getModelCategory(model: ModelVariant): ModelCategory {
 }
 
 // ComfyUI install folder, single source of truth for both the page body and metadata.
-function getInstallFolder(category: ModelCategory): string {
+function getInstallFolder(category: ModelCategory,model:ModelVariant): string {
+  if(category==="checkpoint"&&(familyOf(model)==="2.5"||model.filename.includes("transformer_only")))return "ComfyUI/models/diffusion_models/";
   switch (category) {
     case "vae":
       return "ComfyUI/models/vae/";
@@ -128,7 +130,7 @@ export async function generateMetadata({
   if (!model) return { title: "Model Not Found" };
 
   const category = getModelCategory(model);
-  const folder = getInstallFolder(category);
+  const folder = getInstallFolder(category,model);
   const shortFolder = folder.replace(/^ComfyUI\//, "");
   const label = categoryLabel(model, category);
 
@@ -142,7 +144,7 @@ export async function generateMetadata({
     description = `${model.filename} goes in ${folder} — ${categorySentence(model, category)} Free direct download, what it pairs with, and the fix when ComfyUI says it can't find the file.`;
   } else {
     title = `${model.filename} — ${model.vram}GB VRAM · download + ComfyUI setup`;
-    description = `${model.filename}: ${model.size}, runs on ${model.vram}GB VRAM. ${model.description} Free direct download plus the install path, compatible workflows, and CFG/step settings.`;
+    description = `${model.filename}: ${model.size}, planning tier ${model.vram}GB VRAM. ${model.description} Free direct download plus the install path, compatible workflows, and CFG/step settings.`;
   }
 
   return {
@@ -170,7 +172,7 @@ export default async function ModelDetailPage({
   const related = relatedModels(model);
 
   // ComfyUI install location
-  const installPath = getInstallFolder(getModelCategory(model));
+  const installPath = getInstallFolder(getModelCategory(model),model);
 
   // Compatible workflows — all ICLoRA workflows are distilled-only
   const isDistilledModel =
@@ -291,7 +293,7 @@ export default async function ModelDetailPage({
   };
 
   return (
-    <main className="max-w-6xl mx-auto px-4 py-8 space-y-8">
+    <main className="[overflow-wrap:anywhere] max-w-6xl mx-auto px-4 py-8 space-y-8">
       <Nav activeHref="/models" />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
 
@@ -316,7 +318,7 @@ export default async function ModelDetailPage({
               {model.vram}GB+ VRAM
             </span>
             <span className="bg-gray-800 text-gray-300 text-xs px-2 py-0.5 rounded-full uppercase tracking-wide">
-              {model.type}
+              {model.filename.includes("int8")?"INT8":model.filename.includes("nvfp4")?"NVFP4":getModelCategory(model)==="checkpoint"?model.type:getModelCategory(model)}
             </span>
             {model.gated && (
               <span className="bg-gray-800 text-gray-300 text-xs px-2 py-0.5 rounded-full">
@@ -341,6 +343,7 @@ export default async function ModelDetailPage({
         </header>
 
         {/* Download CTA */}
+        <SetupNotes model={model}/>
         <section className="bg-gradient-to-br from-violet-900/40 to-purple-900/30 border border-violet-700/50 rounded-xl p-6 space-y-4">
           <div className="space-y-1">
             <h2 className="text-xl font-bold text-white">Download {model.filename}</h2>
@@ -370,32 +373,10 @@ export default async function ModelDetailPage({
           </div>
         </section>
 
-        {/* Try Online CTA — captures users without a GPU */}
-        <section className="bg-gradient-to-br from-amber-900/25 via-orange-900/15 to-amber-900/10 border border-amber-600/50 rounded-xl p-6 space-y-3">
-          <div className="flex items-start gap-3">
-            <span className="text-2xl shrink-0" aria-hidden>▶</span>
-            <div className="flex-1 space-y-1">
-              <h2 className="text-xl font-bold text-white">
-                No {model.vram}GB GPU? Try {model.filename} online — free generation included
-              </h2>
-              <p className="text-sm text-amber-100/80">
-                Skip the {model.size} download and ComfyUI setup. Generate a 6-second video using
-                this exact model in your browser, ~30 seconds.
-              </p>
-            </div>
-          </div>
-          <Link
-            href={`/generate?model=${model.id}`}
-            className="inline-flex items-center gap-2 bg-amber-500 hover:bg-amber-400 text-gray-950 font-semibold px-5 py-2.5 rounded-lg text-sm transition-colors"
-          >
-            Try this model online — free →
-          </Link>
-        </section>
-
         {/* Technical details — model-specific */}
         {model.technicalNotes && (
           <section className="space-y-3">
-            <h2 className="text-2xl font-bold text-gray-100">Technical details</h2>
+            <h2 className="text-2xl font-bold text-gray-100 break-words">Technical details</h2>
             <div className="bg-gray-900 rounded-xl p-5 space-y-3 text-sm text-gray-300 leading-relaxed">
               {model.technicalNotes
                 .split(/\n\n+/)
@@ -409,7 +390,7 @@ export default async function ModelDetailPage({
         {/* When to choose this over alternatives — model-specific */}
         {model.whenToChoose && (
           <section className="space-y-3">
-            <h2 className="text-2xl font-bold text-gray-100">
+            <h2 className="text-2xl font-bold text-gray-100 break-words">
               When to choose {model.filename}
             </h2>
             <div className="bg-gray-900 rounded-xl p-5 space-y-3 text-sm text-gray-300 leading-relaxed">
@@ -424,20 +405,20 @@ export default async function ModelDetailPage({
 
         {/* Will it run on my GPU */}
         <section className="space-y-3">
-          <h2 className="text-2xl font-bold text-gray-100">Will this run on my GPU?</h2>
+          <h2 className="text-2xl font-bold text-gray-100 break-words">Will this run on my GPU?</h2>
           <div className="bg-gray-900 rounded-xl p-5 space-y-3 text-sm">
             <p className="text-gray-300">
-              <span className="font-semibold text-white">Minimum:</span>{" "}
+              <span className="font-semibold text-white">Planning tier (unverified):</span>{" "}
               {model.vram}GB VRAM.
               {model.vramMax && (
                 <>
                   {" "}
-                  <span className="font-semibold text-white">Headroom up to:</span>{" "}
+                  <span className="font-semibold text-white">Catalog range to:</span>{" "}
                   {model.vramMax}GB.
                 </>
               )}
             </p>
-            <GpuCompatibilityTable vram={model.vram} type={model.type} />
+            <GpuCompatibilityTable vram={model.vram} type={model.filename.includes("fp8")?model.type:"full"} />
             {model.recommendation && (
               <p className="text-gray-400 leading-relaxed pt-2 border-t border-gray-800">
                 <span className="text-gray-500">Recommendation: </span>
@@ -449,7 +430,7 @@ export default async function ModelDetailPage({
 
         {/* How to use */}
         <section className="space-y-3">
-          <h2 className="text-2xl font-bold text-gray-100">How to use {model.filename}</h2>
+          <h2 className="text-2xl font-bold text-gray-100 break-all">How to use {model.filename}</h2>
           <div className="bg-gray-900 rounded-xl p-5 space-y-4 text-sm text-gray-300">
             <ol className="space-y-2 list-decimal list-inside">
               <li>
@@ -477,7 +458,7 @@ export default async function ModelDetailPage({
             </ol>
             {compatibleWorkflows.length > 0 && (
               <div className="pt-3 border-t border-gray-800">
-                <p className="text-gray-400 mb-2">Compatible official workflows:</p>
+                <p className="text-gray-400 mb-2">Reference graphs · inspect loaders before replacing weights:</p>
                 <ul className="space-y-1.5">
                   {compatibleWorkflows.map((w) => (
                     <li key={w.file} className="font-mono text-xs">
@@ -501,25 +482,13 @@ export default async function ModelDetailPage({
                 </p>
               </div>
             )}
-            <div className="pt-3 border-t border-gray-800">
-              <p className="text-gray-400">
-                Don&apos;t want to run this locally? Try {model.filename} online with{" "}
-                <Link
-                  href={`/generate?model=${model.id}`}
-                  className="text-violet-400 hover:text-violet-300 underline"
-                >
-                  a free generation
-                </Link>
-                {" "}— no GPU, no install, ~30 seconds per clip.
-              </p>
-            </div>
           </div>
         </section>
 
         {/* Workflow path variants — captures "cannot find model" path-prefix queries */}
         {model.pathVariants && model.pathVariants.length > 0 && (
           <section className="space-y-3">
-            <h2 className="text-2xl font-bold text-gray-100">
+            <h2 className="text-2xl font-bold text-gray-100 break-words">
               ComfyUI says it can&apos;t find {model.filename}?
             </h2>
             <div className="bg-gray-900 rounded-xl p-5 space-y-3 text-sm text-gray-300 leading-relaxed">
@@ -574,7 +543,7 @@ export default async function ModelDetailPage({
         {/* Troubleshooting */}
         {troubleshooting.length > 0 && (
           <section className="space-y-3">
-            <h2 className="text-2xl font-bold text-gray-100">Common issues</h2>
+            <h2 className="text-2xl font-bold text-gray-100 break-words">Common issues</h2>
             <div className="space-y-2">
               {troubleshooting.map((t) => (
                 <details key={t.q} className="bg-gray-900 rounded-lg p-4 group">
@@ -601,7 +570,7 @@ export default async function ModelDetailPage({
         {/* Related models */}
         {related.length > 0 && (
           <section className="space-y-3">
-            <h2 className="text-2xl font-bold text-gray-100">Related models</h2>
+            <h2 className="text-2xl font-bold text-gray-100 break-words">Related models</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {related.map((r) => (
                 <Link
@@ -642,21 +611,21 @@ function GpuCompatibilityTable({
   const isFp8 = type === "fp8";
   const rows: { gpu: string; vramAmt: number; isRtx30: boolean; verdict: string }[] = [
     { gpu: "RTX 3060 12GB", vramAmt: 12, isRtx30: true },
-    { gpu: "RTX 4060 Ti / 4070 (16GB)", vramAmt: 16, isRtx30: false },
+    { gpu: "RTX 4060 Ti (16GB)", vramAmt: 16, isRtx30: false },
     { gpu: "RTX 4070 Ti SUPER / 4080 (16GB)", vramAmt: 16, isRtx30: false },
     { gpu: "RTX 3090 (24GB)", vramAmt: 24, isRtx30: true },
     { gpu: "RTX 4090 (24GB)", vramAmt: 24, isRtx30: false },
-    { gpu: "RTX 5090 / A6000 (32GB+)", vramAmt: 32, isRtx30: false },
+    { gpu: "RTX 5090 (32GB)", vramAmt: 32, isRtx30: false },
   ].map((r) => {
     let verdict: string;
     if (r.vramAmt < vram) {
-      verdict = "Insufficient VRAM";
+      verdict = "Consider offload";
     } else if (isFp8 && r.isRtx30) {
       verdict = "No FP8 support";
     } else if (r.vramAmt === vram) {
       verdict = "Tight fit";
     } else {
-      verdict = "Comfortable";
+      verdict = "Estimate only";
     }
     return { ...r, verdict };
   });
@@ -677,7 +646,7 @@ function GpuCompatibilityTable({
           <span className="text-gray-500 font-mono">{r.vramAmt}GB</span>
           <span
             className={
-              r.verdict === "Insufficient VRAM" || r.verdict === "No FP8 support"
+              r.verdict === "Consider offload" || r.verdict === "No FP8 support"
                 ? "text-red-400"
                 : r.verdict === "Tight fit"
                 ? "text-amber-400"
@@ -702,13 +671,13 @@ function buildTroubleshooting(
 ): { q: string; a: string }[] {
   const list: { q: string; a: string }[] = [];
 
-  const installPathForTrouble = getInstallFolder(getModelCategory(model));
+  const installPathForTrouble = getInstallFolder(getModelCategory(model),model);
   list.push({
     q: "ComfyUI doesn't see the file after I downloaded it",
     a: `Make sure the file is in ${installPathForTrouble} (not a subfolder). Restart ComfyUI fully — the menu refresh sometimes misses new files. Filename must match exactly: ${model.filename}.`,
   });
 
-  if (model.type === "fp8") {
+  if (model.type === "fp8" && model.filename.includes("fp8")) {
     list.push({
       q: "I get a CUDA error mentioning fp8 / scaled / matmul",
       a: "FP8 scaled matmuls require an RTX 40-series GPU or newer (Ada Lovelace architecture). RTX 30-series and older cannot run FP8 weights at native precision. Use the BF16 variant instead, or the MXFP8 block-32 alternative.",
@@ -717,7 +686,7 @@ function buildTroubleshooting(
 
   list.push({
     q: "CUDA out of memory error when loading the model",
-    a: `${model.filename} needs ~${model.vram}GB VRAM minimum. If you're hitting OOM:\n• Enable Sequential Offloading in ComfyUI settings\n• Lower the resolution (768×512 instead of 1280×704) — both dimensions must be divisible by 32\n• Reduce frame count (65 frames instead of 161) — must be 8n+1\n• Use a smaller variant — see Related models below.`,
+    a: `${model.filename} is listed in the ${model.vram}GB planning tier. Actual requirements depend on the graph. If you're hitting OOM:\n• Enable Sequential Offloading in ComfyUI settings\n• Lower the resolution (768×512 instead of 1280×704) — both dimensions must be divisible by 32\n• Reduce frame count (65 frames instead of 161) — must be 8n+1\n• Use a smaller variant — see Related models below.`,
   });
 
   if (model.type === "distilled") {
@@ -732,7 +701,7 @@ function buildTroubleshooting(
     });
   }
 
-  if (model.type === "lora") {
+  if (getModelCategory(model) === "lora") {
     list.push({
       q: "How do I apply this LoRA in ComfyUI?",
       a: `Load it in a 'LoraLoader' node and connect it after your model loader. Pair this LoRA with the dev base model (not the distilled one) for the right behavior. LoRA strength 1.0 is the trained value — start there.`,

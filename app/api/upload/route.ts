@@ -1,3 +1,5 @@
+import {hasPurchased} from "@/lib/credits";
+import { online, paused } from "@/lib/service";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { randomBytes } from "crypto";
@@ -33,10 +35,13 @@ function sanitizeUserId(userId: string): string {
 // POST /api/upload — accepts multipart form-data with `file`. Stores in Supabase
 // Storage public bucket and returns the public URL fal can fetch.
 export async function POST(req: NextRequest) {
+  if (!online()) return paused();
   const session = await auth();
   if (!session?.user?.email) {
     return NextResponse.json({ error: "Sign in required" }, { status: 401 });
   }
+  if(!await hasPurchased(session.user.email))return NextResponse.json({error:"A paid credit purchase is required."},{status:402});
+
 
   let formData: FormData;
   try {

@@ -1,3 +1,4 @@
+import LocalExport from "@/components/LocalExport";
 import type { Metadata } from "next";
 import Nav from "@/components/Nav";
 import Footer from "@/components/Footer";
@@ -23,6 +24,7 @@ export async function ResourceListPage({ section, page }: Props) {
         <p className="text-gray-400">{meta.description}</p>
       </section>
 
+      {section==="showcase" && page===1 && <LocalExport comparison/>}
       {items.length > 0 ? (
         <>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">

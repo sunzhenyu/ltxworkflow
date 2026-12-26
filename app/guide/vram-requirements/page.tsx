@@ -132,7 +132,7 @@ const faqSchema = {
       "name": "What is taeltx2_3.safetensors and where does it go?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "taeltx2_3.safetensors is the Tiny AutoEncoder VAE (Video AutoEncoder) required by all LTX 2.3 ComfyUI workflows. Without it, ComfyUI cannot decode the latent output to video frames. Place it in ComfyUI/models/vae/. Download from https://huggingface.co/Kijai/LTX2.3_comfy.",
+        "text": "taeltx2_3.safetensors is the Tiny AutoEncoder VAE (Video AutoEncoder) for lightweight preview decoding in workflows that specify it. Place it in ComfyUI/models/vae/. Download from https://huggingface.co/Kijai/LTX2.3_comfy.",
       },
     },
   ],

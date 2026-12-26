@@ -138,7 +138,7 @@ const sections: Section[] = [
       {
         title: "Workflow Configurator",
         description: "Answer 5 questions about your GPU — get the right workflow JSON, model file, and node settings instantly.",
-        href: "/generate",
+        href: "/workflows",
         kind: "internal",
       },
       {

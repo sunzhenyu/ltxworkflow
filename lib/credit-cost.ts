@@ -1,160 +1,35 @@
-// Pure credit-cost helpers — safe to import from client and server.
-// Anything that touches Supabase / fal lives in `lib/credits.ts` (server-only).
-//
-// Pricing convention: 1 credit = $0.04 USD of fal compute.
-// Two pricing modes coexist on fal:
-//   • per_second   — used by fal-ai/ltx-2.3 (Fast/Pro). Resolution preset → per-sec rate.
-//   • per_megapixel — used by fal-ai/ltx-2.3-22b. cost = W×H×frames / 1e6 × rate.
+import "server-only";
+export * from "./generation-options";
+import {
+  MODELS,
+  ALLOWED_DURATIONS,
+  aspectsForModel,
+  resolutionsForModel,
+  quoteKey,
+  getModel,
+  type Quotes,
+  type ModelKey,
+  type Fps,
+  type Resolution,
+  type AspectRatio,
+} from "./generation-options";
 
-export type Resolution = "720p" | "1080p" | "1440p" | "2160p";
-export type Fps = 24 | 25 | 48 | 50;
-
-// User-facing aspect ratios.
-// • Per-second models (Fast/Pro): auto / 16:9 / 9:16 only.
-// • 22B family: full set including 4:3 / 3:4 / 1:1 (square_hd).
-// UI shows only the subset valid for the selected model.
-export type AspectRatio = "auto" | "16:9" | "9:16" | "4:3" | "3:4" | "1:1";
-
-// Allowed durations (seconds). Common subset across Fast/Standard/22B.
-export const ALLOWED_DURATIONS = [6, 8, 10] as const;
-export type Duration = (typeof ALLOWED_DURATIONS)[number];
-
-export type ModelKey =
-  | "ltx-2.3-fast"
-  | "ltx-2.3-pro"
-  | "ltx-2.3-22b-distilled"
-  | "ltx-2.3-22b"
-  | "ltx-2.5-fast"
-  | "ltx-2.5-pro";
-
-export type ModelInfo = {
-  key: ModelKey;
-  label: string;
-  shortDescription: string;
-  endpoint: string;
-  /** true = requires at least one past `purchase` credit transaction */
-  premium: boolean;
-  pricingType: "per_second" | "per_megapixel";
-  badge?: string;
-};
-
-// Ordered cheapest → most expensive (by credit cost at the default 6s clip):
-// Fast 6cr < 22B Distilled 7cr < Pro 9cr = 22B Full 9cr < 2.5 Fast/Pro (newer,
-// pricier per-second). The UI defaults to the first entry, so the
-// lowest-cost model is preselected.
-export const MODELS: ModelInfo[] = [
-  {
-    key: "ltx-2.3-fast",
-    label: "LTX 2.3 Fast",
-    shortDescription: "Fastest and lowest cost. Great for quick tests.",
-    endpoint: "fal-ai/ltx-2.3/image-to-video/fast",
-    premium: false,
-    pricingType: "per_second",
-  },
-  {
-    key: "ltx-2.3-22b-distilled",
-    label: "LTX 2.3 22B Distilled",
-    shortDescription: "22B model, distilled — premium quality at moderate cost.",
-    endpoint: "fal-ai/ltx-2.3-22b/distilled/image-to-video",
-    premium: true,
-    pricingType: "per_megapixel",
-    badge: "New",
-  },
-  {
-    key: "ltx-2.3-pro",
-    label: "LTX 2.3 Pro",
-    shortDescription: "Higher quality / finer motion. Slower.",
-    endpoint: "fal-ai/ltx-2.3/image-to-video",
-    premium: true,
-    pricingType: "per_second",
-  },
-  {
-    key: "ltx-2.3-22b",
-    label: "LTX 2.3 22B Full",
-    shortDescription: "Full 22B weights — highest fidelity, highest cost.",
-    endpoint: "fal-ai/ltx-2.3-22b/image-to-video",
-    premium: true,
-    pricingType: "per_megapixel",
-    badge: "New",
-  },
-  {
-    key: "ltx-2.5-fast",
-    label: "LTX 2.5 Fast",
-    shortDescription: "Latest generation — native audio, sharper motion, up to 4K.",
-    endpoint: "lightricks/ltx-2.5/image-to-video/fast",
-    premium: false,
-    pricingType: "per_second",
-    badge: "New",
-  },
-  {
-    key: "ltx-2.5-pro",
-    label: "LTX 2.5 Pro",
-    shortDescription: "Latest generation, quality-optimized. Slower, highest fidelity.",
-    endpoint: "lightricks/ltx-2.5/image-to-video/pro",
-    premium: true,
-    pricingType: "per_second",
-    badge: "New",
-  },
-];
-
-export function getModel(key: ModelKey): ModelInfo {
-  const m = MODELS.find((x) => x.key === key);
-  if (!m) throw new Error(`Unknown model: ${key}`);
-  return m;
+export function browserQuotes(): Quotes {
+  const quotes: Quotes = {};
+  for (const { key } of MODELS)
+    for (const duration of ALLOWED_DURATIONS)
+      for (const resolution of resolutionsForModel(key))
+        for (const aspect of aspectsForModel(key)) {
+          quotes[quoteKey(key, duration, resolution, aspect)] = creditCostFor({
+            model: key,
+            durationSeconds: duration,
+            resolution,
+            aspect,
+            fps: 25,
+          });
+        }
+  return quotes;
 }
-
-// ─── Aspect support per model family ────────────────────────────────────────
-const PER_SECOND_ASPECTS: AspectRatio[] = ["auto", "16:9", "9:16"];
-const PER_MEGAPIXEL_ASPECTS: AspectRatio[] = [
-  "auto",
-  "16:9",
-  "9:16",
-  "4:3",
-  "3:4",
-  "1:1",
-];
-
-export function aspectsForModel(key: ModelKey): AspectRatio[] {
-  return getModel(key).pricingType === "per_megapixel"
-    ? PER_MEGAPIXEL_ASPECTS
-    : PER_SECOND_ASPECTS;
-}
-
-export function isAspectSupported(key: ModelKey, aspect: AspectRatio): boolean {
-  return aspectsForModel(key).includes(aspect);
-}
-
-// ─── Resolution support per model ───────────────────────────────────────────
-// fal's LTX 2.5 endpoints support a different resolution set per variant
-// (Pro caps at 1080p; Fast goes up to 4K). 22B models take resolution from
-// the aspect-derived video_size instead, so they aren't listed here.
-const PER_SECOND_RESOLUTIONS: Record<"ltx-2.3-fast" | "ltx-2.3-pro" | "ltx-2.5-fast" | "ltx-2.5-pro", Resolution[]> = {
-  "ltx-2.3-fast": ["1080p", "1440p", "2160p"],
-  "ltx-2.3-pro": ["1080p", "1440p", "2160p"],
-  "ltx-2.5-fast": ["720p", "1080p", "1440p", "2160p"],
-  "ltx-2.5-pro": ["720p", "1080p"],
-};
-
-export function resolutionsForModel(key: ModelKey): Resolution[] {
-  const m = getModel(key);
-  if (m.pricingType === "per_megapixel") return ["1080p"];
-  return PER_SECOND_RESOLUTIONS[m.key as keyof typeof PER_SECOND_RESOLUTIONS];
-}
-
-export function isResolutionSupported(key: ModelKey, resolution: Resolution): boolean {
-  return resolutionsForModel(key).includes(resolution);
-}
-
-// ─── Pricing data ───────────────────────────────────────────────────────────
-
-// Pixel counts per per-second resolution preset.
-const RESOLUTION_PIXELS: Record<Resolution, number> = {
-  "720p": 1280 * 720,
-  "1080p": 1920 * 1080,
-  "1440p": 2560 * 1440,
-  "2160p": 3840 * 2160,
-};
-
 // fal per-second rates ($USD) — keep in sync with fal pricing pages.
 // LTX 2.5 Pro has no published 1440p/2160p rate (fal caps Pro i2v at 1080p).
 const PER_SECOND_USD: Record<

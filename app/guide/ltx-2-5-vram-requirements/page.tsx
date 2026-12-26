@@ -86,7 +86,7 @@ export default function LTX25VramRequirementsPage() {
   return (
     <main className="max-w-4xl mx-auto px-4 py-8 space-y-8">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }} />
-      <Nav activeHref="/guide" />
+      <Nav activeHref="/guide" /><p className="bg-gray-900 rounded-xl p-4">Unverified test plan · 16 GB GPU, 64 GB RAM, CPU offload, Q3_K_S + Gemma 4 Q2_K, ComfyUI-GGUF, 608 × 352, 73 frames at 24 fps. Record node versions, peak RAM/VRAM and errors. File sizes alone cannot confirm fit. <Link className="underline" href="/models#vram">Choose files</Link></p>
 
       <nav className="text-sm">
         <Link href="/guide" className="text-violet-400 hover:text-violet-300">← Setup Guide</Link>
@@ -141,8 +141,8 @@ export default function LTX25VramRequirementsPage() {
         </section>
 
         <section className="space-y-3">
-          <h2 className="text-xl font-bold">Why official files don&apos;t fit 16 GB (or even 24 GB, comfortably)</h2>
-          <p className="text-sm text-gray-400">Every LTX 2.5 workflow needs one transformer plus one Gemma 4 text encoder. Here's what the smallest official combinations actually add up to.</p>
+          <h2 className="text-xl font-bold">Official file sizes and offloading</h2>
+          <p className="text-sm text-gray-400">Every LTX 2.5 workflow needs one transformer plus one Gemma 4 text encoder. Here is what the smallest official combinations actually add up to.</p>
           <div className="overflow-x-auto">
             <table className="w-full text-sm border-collapse">
               <thead>
@@ -166,10 +166,7 @@ export default function LTX25VramRequirementsPage() {
             </table>
           </div>
           <p className="text-xs text-gray-500">
-            Figures are the sum of the two required files' on-disk sizes, not a measured runtime footprint — ComfyUI
-            offloading changes actual peak usage, but the gap to 16GB (or even 24GB) is large enough that offloading
-            alone doesn't close it. This is why the official <code className="text-emerald-300">int8-convrot</code>{" "}
-            checkpoints are tagged for 24GB+ on this site rather than 16GB.
+            On-disk totals are planning hints. Peak memory depends on offloading, nodes, frame count and resolution. Validate on your hardware.
           </p>
         </section>
 
@@ -229,7 +226,7 @@ export default function LTX25VramRequirementsPage() {
             <a href="https://huggingface.co/vantagewithai/LTX-2.5-GGUF" target="_blank" rel="noopener noreferrer" className="text-violet-400 hover:text-violet-300">
               vantagewithai/LTX-2.5-GGUF
             </a>{" "}
-            (dev and distilled quant sets). Check each repo's file listing directly for the current set of quants.
+            (dev and distilled quant sets). Check each repo&apos;s file listing directly for the current set of quants.
           </p>
         </section>
 

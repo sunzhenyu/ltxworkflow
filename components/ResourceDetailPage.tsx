@@ -1,3 +1,4 @@
+import Link from "next/link"
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Nav from "@/components/Nav";
@@ -28,6 +29,7 @@ export async function ResourceDetailPage({ section, slug }: Props) {
     <main className="max-w-6xl mx-auto px-4 py-8 space-y-8">
       <Nav activeHref={`/resources/${section}`} />
 
+      {slug==="ltx-23-prompting-guide"&&<aside className="bg-gray-900 rounded-xl p-4">Try changing “A cup on a table” to “Slow push toward the red cup. Steam rises gently. Keep the rim round and the light constant.” <Link href="/resources/showcase?family=2.3#workflow" className="underline">Reuse the local setup →</Link></aside>}
       <article className="space-y-6">
         <header className="space-y-3">
           <div className="flex items-center gap-2 text-xs">

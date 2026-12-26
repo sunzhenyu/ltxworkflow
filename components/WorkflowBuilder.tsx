@@ -107,21 +107,16 @@ export default function WorkflowBuilder() {
   const isControlMode = config.controlMode !== "none";
 
   return (
-    <section id="workflow" className="bg-gray-900 rounded-xl p-6 scroll-mt-24">
+    <section id="manual" className="bg-gray-900 rounded-xl p-6 scroll-mt-24">
       <div className="mb-5 space-y-1">
         <div className="flex items-center gap-2 flex-wrap">
-          <h2 className="text-xl font-bold">LTX 2.3 Workflow Configurator</h2>
+          <h2 className="text-xl font-bold">Legacy 2.3 · manual setup planner</h2>
           <span className="text-xs font-medium text-violet-300 bg-violet-950/50 border border-violet-700/40 rounded-full px-2 py-0.5">
             LTX 2.3 only
           </span>
         </div>
         <p className="text-sm text-gray-400">
-          Answer a few questions — we&apos;ll pick the right LTX 2.3 workflow, model files, and node settings for your GPU.
-          Looking for LTX 2.5? See the{" "}
-          <a href="/guide/ltx-2-5-comfyui" className="text-violet-400 hover:text-violet-300 underline">
-            LTX 2.5 setup guide
-          </a>{" "}
-          instead — its official workflow files aren&apos;t verified yet, so this builder doesn&apos;t cover it.
+          Planning estimates only. The original download does not include your selections. Inspect actual loaders before changing files. Split weights require a different graph than a full checkpoint. For configured I2V, use the exporter above.
         </p>
       </div>
 
@@ -380,7 +375,7 @@ export default function WorkflowBuilder() {
                 download
                 className="shrink-0 text-xs bg-violet-600 hover:bg-violet-500 text-white font-semibold px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap"
               >
-                Download JSON →
+                Original JSON · edit manually ↓
               </a>
             </div>
             <p className="text-xs text-gray-400 leading-relaxed">{rec.reason}</p>

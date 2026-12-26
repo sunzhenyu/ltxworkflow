@@ -37,8 +37,8 @@ export default async function ProfilePage() {
             <span>{session.user?.name || "—"}</span>
           </div>
           <div className="flex justify-between text-sm">
-            <span className="text-gray-400">Plan</span>
-            <span className="text-violet-400">Free</span>
+            <span className="text-gray-400">Billing</span>
+            <span className="text-violet-400"><Link href="/pricing">Manage subscription</Link></span>
           </div>
         </div>
 

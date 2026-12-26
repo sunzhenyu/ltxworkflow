@@ -17,15 +17,15 @@ export const metadata: Metadata = {
 };
 
 const FOLDER: Record<string, string> = {
-  "ltx25-dev-bf16": "ComfyUI/models/checkpoints/",
-  "ltx25-dev-int8": "ComfyUI/models/checkpoints/",
-  "ltx25-distilled-bf16": "ComfyUI/models/checkpoints/",
-  "ltx25-distilled-int8": "ComfyUI/models/checkpoints/",
-  "ltx25-distilled-nvfp4": "ComfyUI/models/checkpoints/",
-  "ltx25-distilled-gguf-q3ks": "ComfyUI/models/checkpoints/",
-  "ltx25-distilled-gguf-q4km": "ComfyUI/models/checkpoints/",
-  "ltx25-distilled-gguf-q6k": "ComfyUI/models/checkpoints/",
-  "ltx25-distilled-gguf-q8": "ComfyUI/models/checkpoints/",
+  "ltx25-dev-bf16": "ComfyUI/models/diffusion_models/",
+  "ltx25-dev-int8": "ComfyUI/models/diffusion_models/",
+  "ltx25-distilled-bf16": "ComfyUI/models/diffusion_models/",
+  "ltx25-distilled-int8": "ComfyUI/models/diffusion_models/",
+  "ltx25-distilled-nvfp4": "ComfyUI/models/diffusion_models/",
+  "ltx25-distilled-gguf-q3ks": "ComfyUI/models/diffusion_models/",
+  "ltx25-distilled-gguf-q4km": "ComfyUI/models/diffusion_models/",
+  "ltx25-distilled-gguf-q6k": "ComfyUI/models/diffusion_models/",
+  "ltx25-distilled-gguf-q8": "ComfyUI/models/diffusion_models/",
   "ltx25-video-vae": "ComfyUI/models/vae/",
   "ltx25-video-vae-conv": "ComfyUI/models/vae/",
   "ltx25-audio-vae": "ComfyUI/models/vae/",
@@ -201,7 +201,7 @@ pip install -r requirements.txt`}
           <h2 className="font-bold text-lg">3. Download a transformer</h2>
           <p className="text-gray-400 text-sm">
             Pick one. Official BF16/INT8/NVFP4 files require sign-in from step 2; community GGUF quants (last four
-            rows) are not gated but need the ComfyUI-GGUF custom node to load.
+            rows) have their own access rules and need the ComfyUI-GGUF custom node to load.
           </p>
           <FileTable ids={transformerIds} />
         </div>
@@ -253,19 +253,7 @@ pip install -r requirements.txt`}
         <div className="bg-gray-900 rounded-xl p-5 space-y-3">
           <h2 className="font-bold text-lg">8. Loading a workflow</h2>
           <p className="text-gray-400 text-sm">
-            We haven&apos;t independently verified specific ComfyUI node graphs or example workflow JSON filenames for
-            LTX 2.5 yet, so we won&apos;t list any here and risk sending you after a file that doesn&apos;t exist.
-            Check the file listing on the gated{" "}
-            <a href="https://huggingface.co/Lightricks/LTX-2.5" target="_blank" rel="noopener noreferrer" className="text-violet-400 hover:text-violet-300">
-              Lightricks/LTX-2.5
-            </a>{" "}
-            repo and the{" "}
-            <a href="https://github.com/Lightricks/ComfyUI-LTXVideo" target="_blank" rel="noopener noreferrer" className="text-violet-400 hover:text-violet-300">
-              ComfyUI-LTXVideo
-            </a>{" "}
-            node repo for the current example graphs, and confirm your node version explicitly supports LTX 2.5
-            before wiring anything up. We&apos;ll add a verified workflow section here once we can confirm exact
-            filenames.
+            <Link href="/workflows#workflow" className="underline">Configure the Comfy I2V graph</Link> or get the <a className="underline" href="https://blog.comfy.org/p/ltx-25-day-0-support-in-comfyui">original templates</a>. The INT8 preset uses UNETLoader, projected Gemma 4, separate audio and video VAEs and latent x2. Structure inspected, no GPU run.
           </p>
         </div>
       </div>

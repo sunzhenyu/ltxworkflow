@@ -1,3 +1,4 @@
+import {cookies} from "next/headers";
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
 import Credentials from "next-auth/providers/credentials";
@@ -10,6 +11,12 @@ const supabase = createClient(
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 );
 
+async function registrationMarker(){
+ try{
+  const jar=await cookies()
+  if(jar.get("ltx-metrics")?.value==="yes")jar.set("ltx-created",crypto.randomUUID(),{path:"/",maxAge:300,sameSite:"lax",secure:true})
+ }catch{/* Registration must not depend on analytics. */}
+}
 export const { handlers, signIn, signOut, auth } = NextAuth({
   providers: [
     Google({
@@ -68,6 +75,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
               .select("id, email, name")
               .single();
             if (!created) return null;
+            await registrationMarker();
             return { id: created.id, email: created.email, name: created.name };
           }
 
@@ -87,12 +95,13 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           .eq("email", user.email!)
           .single();
         if (!data) {
-          await supabase.from("users").insert({
+          const {error}=await supabase.from("users").insert({
             email: user.email,
             name: user.name,
             avatar_url: user.image,
             provider: "google",
           });
+          if(!error)await registrationMarker();
         }
       }
       return true;

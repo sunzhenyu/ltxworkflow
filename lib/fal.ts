@@ -75,7 +75,15 @@ function falKey(): string {
 }
 
 export function endpointForModel(model: ModelKey): FalI2VModel {
-  return getModel(model).endpoint as FalI2VModel;
+  const endpoints:Record<ModelKey,FalI2VModel>={
+    "ltx-2.3-fast":"fal-ai/ltx-2.3/image-to-video/fast",
+    "ltx-2.3-22b-distilled":"fal-ai/ltx-2.3-22b/distilled/image-to-video",
+    "ltx-2.3-pro":"fal-ai/ltx-2.3/image-to-video",
+    "ltx-2.3-22b":"fal-ai/ltx-2.3-22b/image-to-video",
+    "ltx-2.5-fast":"lightricks/ltx-2.5/image-to-video/fast",
+    "ltx-2.5-pro":"lightricks/ltx-2.5/image-to-video/pro",
+  };
+  return endpoints[model];
 }
 
 export type SubmitI2VParams = {
@@ -104,7 +112,7 @@ export type SubmitI2VResult = {
  */
 export async function submitI2V(params: SubmitI2VParams): Promise<SubmitI2VResult> {
   const m = getModel(params.model);
-  const modelId = m.endpoint as FalI2VModel;
+  const modelId = endpointForModel(params.model);
 
   const body: Record<string, unknown> = {
     image_url: params.imageUrl,

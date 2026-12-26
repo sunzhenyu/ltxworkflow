@@ -9,6 +9,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticRoutes: MetadataRoute.Sitemap = [
     // Core product pages — highest crawl priority
     { url: "https://ltxworkflow.com", lastModified: new Date(), changeFrequency: "weekly", priority: 1 },
+    {url:"https://ltxworkflow.com/workflow-checker",priority:0.9},
     { url: "https://ltxworkflow.com/generate", lastModified: new Date(), changeFrequency: "weekly", priority: 1 },
     { url: "https://ltxworkflow.com/guide", lastModified: new Date(), changeFrequency: "monthly", priority: 0.9 },
     { url: "https://ltxworkflow.com/guide/vram-requirements", lastModified: new Date(), changeFrequency: "monthly", priority: 0.9 },
@@ -60,7 +61,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       };
     });
 
-    const packRoutes: MetadataRoute.Sitemap = (packResult?.data || []).map((p: any) => ({
+    const packRoutes: MetadataRoute.Sitemap = (packResult?.data || []).map((p) => ({
       url: `https://ltxworkflow.com/pack/${p.slug}`,
       lastModified: new Date(p.updated_at || p.created_at),
       changeFrequency: "monthly" as const,
@@ -68,7 +69,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }));
 
     const resourceRoutes: MetadataRoute.Sitemap = resourceResults.flatMap((result, i) =>
-      (result.data || []).map((item: any) => ({
+      (result.data || []).map((item) => ({
         url: `https://ltxworkflow.com/resources/${RESOURCE_SECTIONS[i]}/${item.slug}`,
         lastModified: new Date(item.updated_at || item.created_at),
         changeFrequency: "monthly" as const,
