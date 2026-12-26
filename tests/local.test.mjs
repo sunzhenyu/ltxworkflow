@@ -657,8 +657,12 @@ function fixture(scenario = "ok") {
         id: "ch_1",
         request_id: body.request_id,
         mode: "prod",
-        customer: body.customer,
+        customer: scenario === "pending" ? undefined : body.customer,
+        ...(scenario === "pending"
+          ? { status: "pending", metadata: body.metadata }
+          : {}),
         product: body.product_id,
+        ...remote.createOverride,
         checkout_url: "https://creem.io/checkout",
       });
     if (path === "customers/billing")
@@ -1119,6 +1123,41 @@ test("reviewer cannot purchase an unlisted tier and retains portal after expiry"
   f.cfg.LTX_REVIEW_UNTIL = "";
   assert.equal((await f.handler("billing").POST(req())).status, 303);
 });
+test("pending checkout may omit customer only with the matching owner and no order", async () => {
+  const f = fixture("pending");
+  const buy = () =>
+    f.handler("checkout").POST(
+      new Request(f.creem.site + "/api/checkout?productId=prod_PACK_S", {
+        method: "POST",
+        headers: { origin: f.creem.site },
+      }),
+    );
+  for (const patch of [
+    { metadata: {} },
+    { metadata: { referenceId: "other" } },
+    { customer: "cust_other" },
+    { status: "completed" },
+    { order: { status: "paid" } },
+  ]) {
+    f.remote.createOverride = patch;
+    assert.equal((await buy()).status, 503);
+  }
+  assert.equal(f.saved.length, 0);
+  delete f.remote.createOverride;
+  assert.equal((await buy()).status, 303);
+  const { states, recentOrders } = f.orders;
+  const status = async () =>
+    (await recentOrders(f.user, f.saved[0].request_id))[0].state;
+  f.remote.customer = undefined;
+  assert.equal(await status(), states.unknown);
+  f.remote.metadata = { referenceId: f.user.id };
+  assert.equal(await status(), states.waiting);
+  f.remote.status = "expired";
+  assert.equal(await status(), states.expired);
+  f.remote.status = "completed";
+  assert.equal(await status(), states.unknown);
+});
+
 test("sales require active generation and delivery requires a matching signed grant", async () => {
   for (const scenario of ["ok", "no delivery", "wrong store", "wrong owner"]) {
     const f = fixture(scenario);
@@ -1216,9 +1255,14 @@ test("sales require active generation and delivery requires a matching signed gr
       );
     }
     await grant("old", "ord_2");
+    assert.equal(f.events.get("old").grant_reference, "ord_2");
+    await grant("bad_prefix", "manual:ord_1");
+    await grant("bad_suffix", "order:ord_1:extra");
+    assert.equal(f.events.get("bad_prefix").grant_reference, undefined);
+    assert.equal(f.events.get("bad_suffix").grant_reference, undefined);
     assert.equal(await state(), states.paid);
-    await grant("good", "ord_1");
-    await grant("good", "ord_1");
+    await grant("good", "order:ord_1");
+    await grant("good", "order:ord_1");
     for (const patch of [
       { amount_paid: 1 },
       { currency: "EUR" },
@@ -1232,7 +1276,7 @@ test("sales require active generation and delivery requires a matching signed gr
       assert.notEqual(await state(), states.delivered);
       f.remote.order = original;
     }
-    assert.equal(f.events.size, 2);
+    assert.equal(f.events.size, 4);
     assert.equal(await state(), states.delivered);
     f.remote.customer = "cust_other";
     assert.equal(await state(), states.unknown);

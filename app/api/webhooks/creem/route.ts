@@ -95,6 +95,12 @@ export async function POST(request: Request) {
         }
       }
     }
+    // Automatic grants use "order:ord_…". Match only a complete order ID,
+    // never a free-form reference that happens to contain one.
+    const orderId =
+      typeof o.reference === "string"
+        ? o.reference.replace(/^order:/, "")
+        : undefined;
     // Receipts only. A grant notification never mutates any balance.
     const result = await db.from("creem_events").upsert(
       {
@@ -103,10 +109,10 @@ export async function POST(request: Request) {
         subject: o.id,
         customer,
         ...(kind === "credits.granted" &&
-        safeId(o.reference) &&
+        safeId(orderId, "ord_") &&
         safeId(o.id, "cct_")
           ? {
-              grant_reference: o.reference,
+              grant_reference: orderId,
               grant_units: o.amount_minor_units,
             }
           : {}),

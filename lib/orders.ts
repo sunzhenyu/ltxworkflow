@@ -33,7 +33,13 @@ async function status(row: Order, customer: string) {
       c.mode === "prod" &&
         c.id === row.checkout_id &&
         c.request_id === row.request_id &&
-        (c.customer?.id ?? c.customer) === customer &&
+        ((c.customer?.id ?? c.customer) === customer ||
+          (c.customer === undefined &&
+            ["pending", "expired", "failed", "canceled", "cancelled"].includes(
+              c.status,
+            ) &&
+            c.metadata?.referenceId === row.owner &&
+            !c.order)) &&
         (c.product?.id ?? c.product) === row.product,
     );
     const o = c.order;

@@ -48,7 +48,12 @@ export async function POST(req: Request) {
       session.mode === "prod" &&
         safeId(session.id) &&
         session.request_id === request_id &&
-        (session.customer?.id ?? session.customer) === row.customer &&
+        // Creem can omit the customer until the hosted checkout is paid.
+        ((session.customer?.id ?? session.customer) === row.customer ||
+          (session.customer === undefined &&
+            session.status === "pending" &&
+            session.metadata?.referenceId === user.id &&
+            !session.order)) &&
         (session.product?.id ?? session.product) === id,
     );
     const redirect = redirectToCreem(session.checkout_url);
