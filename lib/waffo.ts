@@ -53,36 +53,83 @@ export function pancake() {
   }
 }
 type Config = NonNullable<ReturnType<typeof pancake>>;
-export function permits(c: Config | null, owner?: string) {
-  if (!c || !owner || !/^[\w-]{1,128}$/.test(owner)) return false;
-  const deadline = process.env.LTX_REVIEW_UNTIL || "";
-  if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(deadline))
-    return false;
-  const remaining = Date.parse(deadline) - Date.now();
+function infraReady(c: Config | null): c is Config {
   return !!(
-    remaining > 0 &&
-    remaining <= 86400000 &&
-    process.env.LTX_REVIEW_USERS?.split(",").includes(owner) &&
+    c &&
     process.env.AUTH_SECRET &&
     process.env.GOOGLE_CLIENT_ID &&
     process.env.GOOGLE_CLIENT_SECRET &&
     process.env.NEXT_PUBLIC_SUPABASE_URL &&
-    process.env.SUPABASE_SERVICE_ROLE_KEY &&
-    c.get("SIFT_VERIFIED") === "enabled" &&
-    c.get("OUTPUT_REVIEW") === "manual" &&
-    process.env.LTX_REVIEWED_IMAGES === "enabled" &&
-    c.get("WEBHOOK_VERIFIED") === "enabled"
+    process.env.SUPABASE_SERVICE_ROLE_KEY
   );
 }
-export function waffoOnline(owner?: string) {
+function hasReviewScope() {
+  return Boolean(
+    process.env.LTX_REVIEW_USERS?.trim() ||
+      process.env.LTX_REVIEW_UNTIL?.trim(),
+  );
+}
+function reviewGate(owner?: string) {
+  if (!owner || !/^[\w-]{1,128}$/.test(owner)) return false;
+  const deadline = process.env.LTX_REVIEW_UNTIL || "";
+  if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(deadline))
+    return false;
+  const remaining = Date.parse(deadline) - Date.now();
+  const users = (process.env.LTX_REVIEW_USERS || "").split(",");
+  return !!(
+    remaining > 0 &&
+    remaining <= 86400000 &&
+    users.every((id) => /^[a-zA-Z0-9_-]{1,128}$/.test(id)) &&
+    users.includes(owner)
+  );
+}
+export function permits(c: Config | null, owner?: string) {
+  if (!infraReady(c) || !owner || !/^[\w-]{1,128}$/.test(owner)) return false;
+  // Test mode is always limited to an explicit review allowlist and window.
+  // In prod mode, if LTX_REVIEW_USERS or LTX_REVIEW_UNTIL is set, enforce it;
+  // otherwise all verified signed-in users are permitted.
+  if ((c.mode === "test" || hasReviewScope()) && !reviewGate(owner))
+    return false;
+  return true;
+}
+export function waffoOnlineReady() {
   const c = pancake();
-  return (
+  return !!(
     c?.mode === "prod" &&
-    permits(c, owner) &&
+    infraReady(c) &&
     c.get("GENERATION") === "enabled" &&
     process.env.LTX_PAID_ONLINE === "enabled" &&
     !!process.env.FAL_KEY?.trim() &&
     (process.env.LTX_SWEEP_SECRET?.length ?? 0) >= 32
+  );
+}
+export function waffoPublicOnline() {
+  return waffoOnlineReady() && !hasReviewScope();
+}
+export function waffoOnline(owner?: string) {
+  const c = pancake();
+  return waffoOnlineReady() && permits(c, owner);
+}
+function configuredPacks(c: Config) {
+  const packs = oneTimeTiers().map((t) => ({
+    ...t,
+    product: c.get("PACK_" + t.credits),
+  }));
+  if (
+    new Set(packs.map((t) => t.product)).size !== 3 ||
+    packs.some((t) => !/^PROD_[a-zA-Z0-9]{22}$/.test(t.product))
+  )
+    return null;
+  return packs;
+}
+export function waffoPublicSales() {
+  const c = pancake();
+  return !!(
+    c?.mode === "prod" &&
+    waffoPublicOnline() &&
+    c.get("SALES") === "enabled" &&
+    process.env.LTX_NEW_SALES === "enabled" &&
+    configuredPacks(c)
   );
 }
 export async function packsFor(owner?: string) {
@@ -95,23 +142,18 @@ export async function packsFor(owner?: string) {
     (c.mode === "prod" && !waffoOnline(owner))
   )
     return [];
-  const packs = oneTimeTiers().map((t) => ({
-    ...t,
-    product: c.get("PACK_" + t.credits),
-  }));
-  if (
-    new Set(packs.map((t) => t.product)).size !== 3 ||
-    packs.some((t) => !/^PROD_[a-zA-Z0-9]{22}$/.test(t.product))
-  )
-    return [];
+  const packs = configuredPacks(c);
+  if (!packs) return [];
   const wallet = await waffoWallet(owner);
   if (!wallet) return [];
-  const { data, error } = await db
-    .from("reviewed_stills")
-    .select("digest")
-    .gt("expires_at", new Date().toISOString())
-    .limit(1);
-  if (error || !data?.length) return [];
+  if (process.env.LTX_REVIEWED_IMAGES === "enabled") {
+    const { data, error } = await db
+      .from("reviewed_stills")
+      .select("digest")
+      .gt("expires_at", new Date().toISOString())
+      .limit(1);
+    if (error || !data?.length) return [];
+  }
   const products = await c.client.graphql.query<{
     onetimeProducts: { id: string; hasProdVersion: boolean }[];
   }>({

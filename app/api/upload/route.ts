@@ -1,15 +1,25 @@
-import { waffoOnline, waffoWallet } from "@/lib/waffo";
-import { reviewAllowed, online, paused } from "@/lib/service";
+import { waffoOnline, waffoOnlineReady, waffoWallet } from "@/lib/waffo";
+import {
+  creemOnline,
+  creemSpendReady,
+  online,
+  paused,
+  reviewAllowed,
+} from "@/lib/service";
 import { available, principal, site } from "@/lib/creem";
-import { reviewed } from "@/lib/stills";
+import { requireReviewedImages, reviewed } from "@/lib/stills";
 import { auth } from "@/auth";
 
 export async function POST(req: Request) {
   const wallet = req?.url ? new URL(req.url).searchParams.get("wallet") : null;
   const useW = wallet === "waffo";
+  const wReady =
+    typeof waffoOnlineReady === "function" ? waffoOnlineReady() : true;
+  const cReady =
+    typeof creemSpendReady === "function" ? creemSpendReady() : online();
   if (
     (wallet !== null && !["creem", "waffo"].includes(wallet)) ||
-    (!useW && !online())
+    (useW ? !wReady : !cReady)
   )
     return paused();
   if (req.headers.get("origin") !== site)
@@ -18,7 +28,11 @@ export async function POST(req: Request) {
   const user = principal(session);
   if (!user)
     return Response.json({ error: "Verified login required" }, { status: 401 });
-  if (useW ? !waffoOnline(user.id) : !reviewAllowed(user.id)) return paused();
+  const cAllowed =
+    typeof creemOnline === "function"
+      ? creemOnline(user.id)
+      : reviewAllowed(user.id);
+  if (useW ? !waffoOnline(user.id) : !cAllowed) return paused();
   try {
     if (
       (useW
@@ -34,7 +48,7 @@ export async function POST(req: Request) {
       !["image/png", "image/jpeg"].includes(file.type)
     )
       return Response.json(
-        { error: "Use a reviewed JPEG or PNG up to 2 MiB." },
+        { error: "Please upload a JPEG or PNG image up to 2 MiB." },
         { status: 400 },
       );
     const url =
@@ -42,11 +56,18 @@ export async function POST(req: Request) {
       file.type +
       ";base64," +
       Buffer.from(await file.arrayBuffer()).toString("base64");
-    if (!(await reviewed(url)))
+    if (!(await reviewed(url))) {
+      const strict =
+        typeof requireReviewedImages === "function" && requireReviewedImages();
       return Response.json(
-        { error: "Only pre-approved stills are accepted." },
-        { status: 403 },
+        {
+          error: strict
+            ? "Only pre-approved stills are accepted."
+            : "Please upload a valid still JPEG or PNG image up to 2 MiB.",
+        },
+        { status: strict ? 403 : 400 },
       );
+    }
     return Response.json({ url }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return paused();

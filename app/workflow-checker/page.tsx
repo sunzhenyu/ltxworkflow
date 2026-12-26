@@ -1,4 +1,5 @@
 import ErrorHelp from "@/components/ErrorHelp";
+import Footer from "@/components/Footer";
 import Nav from "@/components/Nav";
 import Checker from "./Checker";
 export const metadata = {
@@ -25,6 +26,7 @@ export default function Page() {
         <a href="/workflows" className="text-violet-300">
           Browse local workflows →
         </a>
+        <Footer localOnly />
       </main>
     </>
   );

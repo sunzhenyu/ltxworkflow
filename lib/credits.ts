@@ -13,6 +13,7 @@ export {
   isAspectSupported,
   resolutionsForModel,
   isResolutionSupported,
+  allowedFpsForModel,
   aspectTo22BVideoSize,
   type ModelKey,
   type Resolution,

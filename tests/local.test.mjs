@@ -965,12 +965,14 @@ test("first checkout creates an empty generation account with trusted external I
     unit_label: "credits",
   });
 });
-test("no URL substitution, unreviewed model or late frame, exact prompt and fresh moderation", async () => {
+test("no URL substitution, unknown model or late frame, exact prompt and fresh moderation", async () => {
   const f = fixture();
   for (const body of [
     { image_url: "https://example.invalid" },
     { end_image_url: "https://example.invalid" },
-    { model: "ltx-2.5-pro" },
+    { model: "unknown-model" },
+    { model: "ltx-2.5-pro", fps: 48 },
+    { model: "ltx-2.5-pro", resolution: "2160p" },
     { mode: "t2i" },
   ])
     assert.ok((await f.request(f.id, body)).status >= 400);
@@ -1019,31 +1021,49 @@ test("upload authorization and image approval are independent gates", async () =
     assert.equal(f.matching("/fast").length, 0);
   }
 });
-test("new model paths require opt-in and never send an expanded prompt", async () => {
+test("LTX 2.5 and 2.3 models work by default with exact OpenAPI schemas and optional LTX_REVIEWED_MODELS override", async () => {
+  assert.deepEqual(
+    cost.MODELS.slice(0, 3).map((m) => m.key),
+    ["ltx-2.5-fast", "ltx-2.5-pro", "ltx-2.3-fast"],
+  );
   for (const model of [
+    "ltx-2.5-fast",
+    "ltx-2.5-pro",
+    "ltx-2.3-fast",
     "ltx-2.3-pro",
     "ltx-2.3-22b",
     "ltx-2.3-22b-distilled",
-    "ltx-2.5-fast",
-    "ltx-2.5-pro",
   ]) {
     const f = fixture();
+    // Optional override restricts to only the listed model
+    f.cfg.LTX_REVIEWED_MODELS =
+      model === "ltx-2.5-fast" ? "ltx-2.3-fast" : "ltx-2.5-fast";
     assert.equal((await f.request(f.id, { model })).status, 400);
-    f.cfg.LTX_REVIEWED_MODELS = model;
+    assert.equal(f.calls.length, 0);
+
+    // Unset override allows all supported LTX 2.5 and 2.3 models by default
+    delete f.cfg.LTX_REVIEWED_MODELS;
     const r = await f.request(f.id, { model, prompt: "moving water" });
     const submits = f.calls.filter((c) =>
       c.path.startsWith("https://queue.fal.run/"),
     );
-    if (model.startsWith("ltx-2.5")) {
-      assert.equal(r.status, 400);
-      assert.equal(f.calls.length, 0);
-      continue;
-    }
     assert.equal(r.status, 200);
     assert.equal(submits.length, 1);
-    assert.equal(submits[0].body.enable_safety_checker, true);
     assert.equal(submits[0].body.prompt, f.matching("/prompt")[0].body.prompt);
     assert.equal(submits[0].body.fps, 25);
+    if (model.startsWith("ltx-2.5")) {
+      assert.ok(
+        submits[0].path.startsWith(
+          "https://queue.fal.run/lightricks/ltx-2.5/image-to-video/",
+        ),
+      );
+      assert.equal(
+        Object.hasOwn(submits[0].body, "enable_safety_checker"),
+        false,
+      );
+    } else {
+      assert.equal(submits[0].body.enable_safety_checker, true);
+    }
     if (model.includes("22b"))
       assert.equal(submits[0].body.enable_prompt_expansion, false);
   }
@@ -1468,15 +1488,12 @@ test("Pancake SDK checkout, RSA delivery, GraphQL binding and fail-closed routin
     GOOGLE_CLIENT_SECRET: "qa",
     NEXT_PUBLIC_SUPABASE_URL: "mock",
     SUPABASE_SERVICE_ROLE_KEY: "mock",
-    WAFFO_TEST_WEBHOOK_VERIFIED: "enabled",
-    WAFFO_TEST_SALES: "enabled",
     LTX_NEW_SALES: "enabled",
     LTX_REVIEWED_IMAGES: "enabled",
-    WAFFO_TEST_SIFT_VERIFIED: "enabled",
   });
   assert.deepEqual(await w.packsFor("u"), []);
   assert.equal(calls, 0);
-  cfg.WAFFO_TEST_OUTPUT_REVIEW = "manual";
+  cfg.WAFFO_TEST_SALES = "enabled";
   cfg.WAFFO_PROD_PRIVATE_KEY = "mixed";
   assert.equal(w.pancake(), null);
   delete cfg.WAFFO_PROD_PRIVATE_KEY;
@@ -1845,6 +1862,7 @@ test("Waffo jobs screen before debit and never expose unreviewed media", async (
     const config = {
       mode: "prod",
       store: "s",
+      get: (key) => (key === "OUTPUT_REVIEW" ? "manual" : ""),
       client: {
         contentSafety: {
           scanPrompt: async ({ prompt }) => {
@@ -1942,5 +1960,323 @@ test("Dual-provider screening preserves Creem moderation and debit ownership", a
       assert.equal(f.matching("/debit").length, 0);
       assert.equal(f.matching("/fast").length, 0);
     }
+  }
+});
+
+test("Waffo prod opens to all verified signed-in users without review whitelist, while Creem sales stay closed", async () => {
+  const sdk = resolve("@waffo/pancake-ts");
+  const crypto = resolve("node:crypto");
+  const keys = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const id = "d".repeat(22);
+  const cfg = {
+    WAFFO_MODE: "prod",
+    WAFFO_PROD_MERCHANT_ID: "MER_" + id,
+    WAFFO_PROD_STORE_ID: "STO_" + id,
+    WAFFO_PROD_PRIVATE_KEY: keys.privateKey.export({
+      type: "pkcs8",
+      format: "pem",
+    }),
+    WAFFO_PROD_PACK_60: "PROD_" + id,
+    WAFFO_PROD_PACK_200: "PROD_" + "e".repeat(22),
+    WAFFO_PROD_PACK_600: "PROD_" + "f".repeat(22),
+    WAFFO_PROD_SALES: "enabled",
+    WAFFO_PROD_GENERATION: "enabled",
+    LTX_NEW_SALES: "enabled",
+    LTX_PAID_ONLINE: "enabled",
+    FAL_KEY: "fal_mock_key",
+    LTX_SWEEP_SECRET: "s".repeat(32),
+    AUTH_SECRET: "qa",
+    GOOGLE_CLIENT_ID: "qa",
+    GOOGLE_CLIENT_SECRET: "qa",
+    NEXT_PUBLIC_SUPABASE_URL: "mock",
+    SUPABASE_SERVICE_ROLE_KEY: "mock",
+  };
+  let row;
+  const mocked = {
+    from(table) {
+      if (table === "reviewed_stills")
+        assert.fail("reviewed_stills should not be queried in open mode");
+      return {
+        select() {
+          return this;
+        },
+        match() {
+          return this;
+        },
+        maybeSingle() {
+          return { data: { balance: 60, reserved: 0 } };
+        },
+        insert(data) {
+          row = { ...data, state: "pending" };
+          return {};
+        },
+        update(data) {
+          Object.assign(row, data);
+          return this;
+        },
+        is() {
+          return this;
+        },
+        single() {
+          return { data: row };
+        },
+      };
+    },
+  };
+  const network = async (url, init) => {
+    const body = JSON.parse(init.body);
+    if (url === "https://api.waffo.ai/v1/graphql") {
+      return Response.json({
+        data: {
+          onetimeProducts: [
+            { id: cfg.WAFFO_PROD_PACK_60, hasProdVersion: true },
+            { id: cfg.WAFFO_PROD_PACK_200, hasProdVersion: true },
+            { id: cfg.WAFFO_PROD_PACK_600, hasProdVersion: true },
+          ],
+        },
+      });
+    }
+    assert.equal(
+      url,
+      "https://api.waffo.ai/v1/actions/checkout/create-session",
+    );
+    assert.equal(body.buyerEmail, "regular-user@example.invalid");
+    return Response.json({
+      data: {
+        sessionId: "cs_prod1",
+        checkoutUrl: "https://checkout.waffo.ai/store/ltx/checkout/cs_prod1",
+        expiresAt: new Date(Date.now() + 100000).toISOString(),
+      },
+    });
+  };
+  const w = load(
+    "lib/waffo.ts",
+    {
+      "node:crypto": crypto,
+      "server-only": {},
+      "./pricing": pricing,
+      "./creem": { ...contract, db: mocked, site: "https://ltxworkflow.com" },
+      "@waffo/pancake-ts": sdk,
+    },
+    network,
+    cfg,
+  );
+  const svc = load("lib/service.ts", { "./pricing": pricing }, network, cfg);
+  assert.equal(svc.checkout(), false);
+  assert.equal(svc.online(), false);
+  assert.equal(w.waffoOnlineReady(), true);
+  assert.equal(w.waffoPublicOnline(), true);
+  assert.equal(w.waffoPublicSales(), true);
+  assert.equal(w.waffoOnline("any-user-123"), true);
+  const packs = await w.packsFor("any-user-123");
+  assert.equal(packs.length, 3);
+  const ref = crypto.randomUUID();
+  const res = await w.createSession(
+    w.pancake(),
+    { id: "any-user-123", email: "regular-user@example.invalid" },
+    "pack-small",
+    ref,
+  );
+  assert.equal(res.status, 303);
+  assert.equal(row.owner, "any-user-123");
+  // Optional review restriction still fail-closes if set
+  cfg.LTX_REVIEW_USERS = "only-reviewer";
+  assert.equal(w.waffoPublicOnline(), false);
+  assert.equal(w.waffoOnline("any-user-123"), false);
+});
+
+test("Open mode validates real PNG/JPEG stills and rejects fake bytes or external URLs", async () => {
+  const stills = load("lib/stills.ts", { "./creem": { db: {} } }, undefined, {});
+  const validPng =
+    "data:image/png;base64," +
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]).toString(
+      "base64",
+    );
+  const validJpg =
+    "data:image/jpeg;base64," +
+    Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00]).toString("base64");
+  const fakePng =
+    "data:image/png;base64," + Buffer.from("not-a-png").toString("base64");
+  assert.equal(await stills.reviewed(validPng), true);
+  assert.equal(await stills.reviewed(validJpg), true);
+  assert.equal(await stills.reviewed(fakePng), false);
+  assert.equal(await stills.reviewed("https://example.invalid/a.png"), false);
+});
+
+test("Waffo prod delivers video automatically without manual output review and refunds on fal 402/403-balance/429/5xx", async () => {
+  const validPng =
+    "data:image/png;base64," +
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]).toString(
+      "base64",
+    );
+  const owner = { email: "buyer@example.invalid", id: "buyer_1" };
+  const params = {
+    prompt: "Ocean waves gently crashing at sunset",
+    imageUrl: validPng,
+    model: "ltx-2.3-fast",
+    resolution: "1080p",
+    durationSeconds: 6,
+    aspect: "auto",
+    fps: 25,
+    generateAudio: true,
+  };
+  for (const mode of [
+    "ok",
+    "fal-402",
+    "fal-403-balance",
+    "fal-429",
+    "fal-503",
+    "poll-402",
+  ]) {
+    let row;
+    const calls = [];
+    const db = {
+      from(table) {
+        if (table === "waffo_outputs")
+          assert.fail("waffo_outputs must not be used unless OUTPUT_REVIEW=manual");
+        assert.equal(table, "generations");
+        return {
+          insert(data) {
+            row = data;
+            return this;
+          },
+          update(data) {
+            this.patch = data;
+            return this;
+          },
+          eq(k, v) {
+            assert.equal(row[k], v);
+            return this;
+          },
+          select() {
+            return this;
+          },
+          single() {
+            row = { ...row, ...this.patch };
+            return { data: row };
+          },
+        };
+      },
+      rpc(name, args) {
+        assert.equal(name, "waffo_charge");
+        calls.push(args.p_reverse ? "reverse" : "debit");
+        row.phase = args.p_reverse ? "failed" : "submitting";
+        row.status = args.p_reverse ? "failed" : row.status;
+        row.credits_charged = args.p_reverse ? 0 : row.quote;
+        return { data: true };
+      },
+    };
+    const falNet = async (url, opts) => {
+      if (url.endsWith("/status")) {
+        if (mode === "poll-402")
+          return new Response("Exhausted balance", { status: 402 });
+        return Response.json({ request_id: "req_1", status: "COMPLETED" });
+      }
+      if (!opts?.body)
+        return Response.json({ video: { url: "https://v3.fal.media/ok.mp4" } });
+      if (mode === "fal-402")
+        return new Response("Payment required", { status: 402 });
+      if (mode === "fal-403-balance")
+        return new Response(
+          JSON.stringify({ detail: "User is locked. Exhausted balance." }),
+          { status: 403 },
+        );
+      if (mode === "fal-429")
+        return new Response("Too many requests", { status: 429 });
+      if (mode === "fal-503")
+        return new Response("Service unavailable", { status: 503 });
+      return Response.json({
+        request_id: "req_1",
+        status_url: "https://queue.fal.run/requests/req_1/status",
+        response_url: "https://queue.fal.run/requests/req_1",
+      });
+    };
+    const cfg = { FAL_KEY: "mock" };
+    const svc = load("lib/service.ts", { "./pricing": pricing }, falNet, cfg);
+    const fal = load(
+      "lib/fal.ts",
+      { "server-only": {}, "./credit-cost": cost, "./service": svc },
+      falNet,
+      cfg,
+    );
+    const stills = load("lib/stills.ts", { "./creem": { db } }, falNet, cfg);
+    const wConfig = {
+      mode: "prod",
+      store: "s",
+      get: () => "",
+      client: {
+        contentSafety: {
+          scanPrompt: async () => {
+            calls.push("sift");
+            return { requestId: "REQ_open1", action: "allow" };
+          },
+        },
+      },
+    };
+    const jobs = load(
+      "lib/jobs.ts",
+      {
+        "./creem-contract": contract,
+        "./creem": { db, ...contract, insufficient: Error() },
+        "./fal": fal,
+        "./waffo": {
+          pancake: () => wConfig,
+          waffoOnline: () => true,
+          waffoWallet: async () => ({ available: 60 }),
+        },
+        "./service": svc,
+        "./stills": stills,
+      },
+      falNet,
+      cfg,
+    );
+    const res = await jobs.start(
+      crypto.randomUUID(),
+      owner,
+      "waffo",
+      params,
+      6,
+      true,
+    );
+    if (mode.startsWith("fal-")) {
+      const body = await res.json();
+      assert.equal(body.reversed, true);
+      assert.match(body.error, /refunded in full/i);
+      assert.deepEqual(calls, ["sift", "debit", "reverse"]);
+      assert.equal(row.phase, "failed");
+      assert.equal(row.credits_charged, 0);
+      continue;
+    }
+    assert.equal(res.status, 200);
+    const settled = await jobs.reconcile(row);
+    if (mode === "poll-402") {
+      assert.equal(settled.phase, "failed");
+      assert.equal(settled.credits_charged, 0);
+      assert.deepEqual(calls, ["sift", "debit", "reverse"]);
+    } else {
+      assert.equal(settled.phase, "completed");
+      assert.equal(settled.video_url, "https://v3.fal.media/ok.mp4");
+      assert.deepEqual(calls, ["sift", "debit"]);
+    }
+  }
+});
+
+test("Waffo domain verification file exists with exact token and pause banner is removed", () => {
+  assert.equal(
+    read("public/.well-known/waffo-verify.txt"),
+    "26daf7e41125ae207c6150a6a3348c69",
+  );
+  assert.ok(read("proxy.ts").includes("\\.well-known/"));
+  for (const file of [
+    "app/page.tsx",
+    "app/pricing/page.tsx",
+    "app/generate/page.tsx",
+    "components/Footer.tsx",
+    "components/Nav.tsx",
+  ]) {
+    assert.ok(
+      !read(file).includes("Online generation is paused"),
+      file + " still contains pause banner",
+    );
   }
 });

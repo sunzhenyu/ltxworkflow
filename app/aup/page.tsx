@@ -44,10 +44,12 @@ export default function Policy() {
           </li>
         </ul>
         <p>
-          When Waffo production sales or generation is enabled, all jobs require
-          a pre-approved image, automated text screening with Prompt Sift and
-          human review before release. We investigate reports and may remove
-          content or suspend accounts. Report violations or appeal a block at{" "}
+          Online generation jobs require automated text screening with Waffo
+          Prompt Sift and upstream video safety moderation via fal.ai (LTX 2.5
+          and LTX 2.3), and may require pre-approved stills or manual output
+          review when additional review controls are active. We investigate
+          reports and may remove content or suspend accounts. Report violations
+          or appeal a block at{" "}
           <a className="underline" href="/contact">
             support
           </a>{" "}

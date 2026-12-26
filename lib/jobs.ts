@@ -8,13 +8,25 @@ import { api, check, db, safeId, store, insufficient, balance } from "./creem";
 import {
   submitI2V,
   rejected,
+  FalRejectError,
+  isRejected,
   getStatusByUrl,
   getResultByUrl,
   type SubmitI2VParams,
 } from "./fal";
 import { pancake, waffoOnline, waffoWallet } from "./waffo";
-import { online, reviewAllowed } from "./service";
+import { creemOnline, online, reviewAllowed } from "./service";
 import { digest, reviewed } from "./stills";
+
+const FATAL_POLL_STATUSES = new Set([400, 402, 403, 404, 422]);
+function isCreemAuthorized(owner: string) {
+  return typeof creemOnline === "function"
+    ? creemOnline(owner)
+    : online() && reviewAllowed(owner);
+}
+function isConfirmedReject(err: unknown): err is Error {
+  return err === rejected || (typeof isRejected === "function" && isRejected(err));
+}
 
 type Job = {
   id: string;
@@ -145,13 +157,22 @@ export async function start(
       sift = await c.client.contentSafety.scanPrompt({ prompt: params.prompt });
       check(sift.action === "allow" && safeId(sift.requestId, "REQ_"));
     } catch (err) {
-      await fail(job, "Screening unavailable or request blocked.", { sift });
+      const blocked = !!sift && sift.action !== "allow";
+      await fail(
+        job,
+        blocked
+          ? "Prompt blocked by content safety screening."
+          : "Screening unavailable or request blocked.",
+        { sift },
+      );
       return Response.json(
         {
           error:
             err === insufficient
               ? "Insufficient credits"
-              : "Screening unavailable or request blocked.",
+              : blocked
+                ? "Your prompt did not pass content safety screening. No credits were deducted."
+                : "Content safety screening is temporarily unavailable. No credits were deducted. Please try again shortly.",
         },
         { status: err === insufficient ? 402 : 403 },
       );
@@ -188,11 +209,7 @@ export async function start(
     if ((await balance(account)) < cost) throw insufficient;
     if (dual) {
       const safety = pancake();
-      check(
-        safety?.mode === "prod" &&
-          safety.get("SIFT_VERIFIED") === "enabled" &&
-          safety.get("OUTPUT_REVIEW") === "manual",
-      );
+      check(safety?.mode === "prod");
       sift = await safety.client.contentSafety.scanPrompt({
         prompt: params.prompt,
       });
@@ -222,12 +239,7 @@ export async function start(
     .eq("account", account)
     .eq("store", store)
     .single();
-  if (
-    holdError ||
-    active?.held !== false ||
-    !online() ||
-    !reviewAllowed(user.id)
-  ) {
+  if (holdError || active?.held !== false || !isCreemAuthorized(user.id)) {
     await fail(job, "Wallet unavailable.", sift ? { sift } : {});
     return Response.json({ error: "Wallet unavailable." }, { status: 403 });
   }
@@ -238,7 +250,7 @@ export async function start(
   });
   let tx;
   try {
-    if (!online() || !reviewAllowed(user.id)) {
+    if (!isCreemAuthorized(user.id)) {
       await fail(authorized, "Verification window closed.");
       return Response.json(
         { error: "Verification window closed." },
@@ -274,16 +286,23 @@ async function submit(
       !(await reviewed(params.imageUrl).catch(() => false)) ||
       (charged.waffo_owner
         ? !waffoOnline(user.id)
-        : !online() || !reviewAllowed(user.id))
+        : !isCreemAuthorized(user.id))
     )
       throw rejected;
     submitted = await submitI2V(params);
   } catch (err) {
-    if (err !== rejected) throw err;
+    if (!isConfirmedReject(err)) throw err;
     await reverse(charged);
+    const isTyped =
+      typeof FalRejectError === "function" && err instanceof FalRejectError;
     return Response.json(
-      { error: "Generation rejected. Debit reversed." },
-      { status: 422 },
+      {
+        error: isTyped
+          ? err.userMessage
+          : "Generation rejected. Your credits have been refunded in full.",
+        reversed: true,
+      },
+      { status: isTyped ? err.httpStatus : 422 },
     );
   }
   const queueRecord = {
@@ -337,7 +356,10 @@ export async function reconcile(job: Job) {
     );
   }
   if (job.phase !== "queued") return job;
-  if (job.waffo_owner || job.sift) {
+  const manualOutputReview =
+    (job.waffo_owner || job.sift) &&
+    pancake()?.get?.("OUTPUT_REVIEW") === "manual";
+  if (manualOutputReview) {
     // Once queued for a reviewer, poll only the protected decision record.
     const { data, error } = await db
       .from("waffo_outputs")
@@ -353,7 +375,7 @@ export async function reconcile(job: Job) {
   }
   const status = await getStatusByUrl(job.fal_status_url);
   if (status.kind !== "ok")
-    return status.httpStatus === 422 ? reverse(job) : job;
+    return FATAL_POLL_STATUSES.has(status.httpStatus) ? reverse(job) : job;
   if (status.status.request_id !== job.fal_request_id) return job;
   if (status.status.status === "ERROR") return reverse(job);
   if (status.status.status !== "COMPLETED") return job;
@@ -363,13 +385,13 @@ export async function reconcile(job: Job) {
   if (status.status.error != null) return job;
   const result = await getResultByUrl(job.fal_response_url);
   if (result.kind !== "ok")
-    return result.httpStatus === 422 ? reverse(job) : job;
+    return FATAL_POLL_STATUSES.has(result.httpStatus) ? reverse(job) : job;
   const url = new URL(result.result.video?.url || "");
   check(
     url.protocol === "https:" &&
       (url.hostname === "fal.media" || url.hostname.endsWith(".fal.media")),
   );
-  if (job.waffo_owner || job.sift) {
+  if (manualOutputReview) {
     const result = await db
       .from("waffo_outputs")
       .upsert(

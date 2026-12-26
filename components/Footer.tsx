@@ -1,10 +1,11 @@
 import Link from "next/link";
+import SupportEmail from "./SupportEmail";
 
 export default function Footer({ localOnly = false }: { localOnly?: boolean }) {
   return (
     <footer className="border-t border-gray-800 pt-8 pb-4 text-sm text-gray-500 space-y-4">
       <p>
-        <Link className="text-violet-300" href="/workflows">LTX 2.5 and 2.3 local workflows</Link> · <a href="/workflow-checker">Check JSON</a> · <Link href="/generate">Online status and history</Link> · <Link href="/pricing">Manage billing</Link>
+        <Link className="text-violet-300" href="/workflows">LTX 2.5 and 2.3 local workflows</Link> · <a href="/workflow-checker">Check JSON</a> · <Link href="/generate">Online video generator</Link> · <Link href="/pricing">Credits &amp; pricing</Link>
       </p>
 
       {/* Account, policy and local tool pages do not request third-party badges. */}
@@ -71,7 +72,10 @@ export default function Footer({ localOnly = false }: { localOnly?: boolean }) {
         <Link href="/terms" className="hover:text-gray-400 transition-colors">Terms of Service</Link>
       </div>
 
-      <p className="text-xs text-gray-600">ltx workflow — Not affiliated with Lightricks.</p>
+      <p className="text-xs text-gray-500 leading-relaxed">
+        ltx workflow — Independent service using third-party AI video models (LTX 2.5 and LTX 2.3 via fal.ai) for online generation. Not affiliated with, sponsored, or endorsed by Lightricks. Local ComfyUI tools are free on your own hardware. Support &amp; refund requests:{" "}
+        <SupportEmail />
+      </p>
     </footer>
   );
 }

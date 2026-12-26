@@ -1,5 +1,4 @@
 import LocalExport from "@/components/LocalExport";
-import ServiceNotice from "@/components/ServiceNotice";
 
 import Nav from "@/components/Nav";
 import Footer from "@/components/Footer";
@@ -10,7 +9,6 @@ import VramMatcher from "@/components/VramMatcher";
 
 import EmailSubscribe from "@/components/EmailSubscribe";
 
-export const dynamic="force-dynamic";
 export default function Home() {
 
   return (
@@ -34,6 +32,12 @@ export default function Home() {
         </h1>
         <p className="text-gray-300">Plan for your GPU, check missing files and export a local image-to-video workflow.</p>
         <div className="flex gap-3 justify-center flex-wrap pt-3">
+          <Link
+            href="/generate"
+            className="bg-violet-600 hover:bg-violet-500 text-white font-semibold px-5 py-2.5 rounded-lg text-sm transition-colors inline-flex items-center gap-2"
+          >
+            Generate Online →
+          </Link>
           <a
             href="/workflow-checker"
             className="bg-amber-500 hover:bg-amber-400 text-gray-950 font-semibold px-5 py-2.5 rounded-lg text-sm transition-colors inline-flex items-center gap-2"
@@ -48,14 +52,13 @@ export default function Home() {
           </Link>
           <Link
             href="#workflow"
-            className="bg-violet-600 hover:bg-violet-500 text-white font-semibold px-5 py-2.5 rounded-lg text-sm transition-colors inline-flex items-center gap-2"
+            className="bg-gray-800 hover:bg-gray-700 text-gray-100 font-semibold px-5 py-2.5 rounded-lg text-sm transition-colors inline-flex items-center gap-2"
           >
             Download JSON →
           </Link>
         </div>
       </section>
 
-      <ServiceNotice />
       <VramMatcher />
       <FileFinder />
       <LocalExport />

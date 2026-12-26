@@ -1,9 +1,17 @@
-import { waffoOnline } from "@/lib/waffo";
-import { reviewAllowed, online, paused, reviewedModel } from "@/lib/service";
+import { waffoOnline, waffoOnlineReady } from "@/lib/waffo";
+import {
+  creemOnline,
+  creemSpendReady,
+  online,
+  paused,
+  reviewAllowed,
+  reviewedModel,
+} from "@/lib/service";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import {
   ALLOWED_DURATIONS,
+  allowedFpsForModel,
   aspectsForModel,
   creditCostFor,
   isResolutionSupported,
@@ -17,7 +25,7 @@ import {
 } from "@/lib/credits";
 import { binding, principal, site } from "@/lib/creem";
 import { start } from "@/lib/jobs";
-import { reviewed } from "@/lib/stills";
+import { requireReviewedImages, reviewed } from "@/lib/stills";
 
 const ALLOWED_FPS: Fps[] = [24, 25, 48, 50];
 const VALID_MODEL_KEYS = new Set<string>(MODELS.map((m) => m.key));
@@ -26,9 +34,13 @@ const MAX_PROMPT_CHARS = 1000;
 export async function POST(req: NextRequest) {
   const wallet = req?.url ? new URL(req.url).searchParams.get("wallet") : null;
   const useW = wallet === "waffo";
+  const wReady =
+    typeof waffoOnlineReady === "function" ? waffoOnlineReady() : true;
+  const cReady =
+    typeof creemSpendReady === "function" ? creemSpendReady() : online();
   if (
     (wallet !== null && !["creem", "waffo"].includes(wallet)) ||
-    (!useW && !online())
+    (useW ? !wReady : !cReady)
   )
     return paused();
   if (req.headers.get("origin") !== site)
@@ -36,7 +48,11 @@ export async function POST(req: NextRequest) {
   const user = principal(await auth());
   if (!user)
     return Response.json({ error: "Verified login required" }, { status: 401 });
-  if (useW ? !waffoOnline(user.id) : !reviewAllowed(user.id)) return paused();
+  const cAllowed =
+    typeof creemOnline === "function"
+      ? creemOnline(user.id)
+      : reviewAllowed(user.id);
+  if (useW ? !waffoOnline(user.id) : !cAllowed) return paused();
   const id = req.headers.get("idempotency-key");
   if (
     !id ||
@@ -114,9 +130,15 @@ export async function POST(req: NextRequest) {
   }
   // Match the browser quote even for template requests without FPS.
   const fps: Fps = fpsRaw === undefined ? 25 : (Number(fpsRaw) as Fps);
-  if (!ALLOWED_FPS.includes(fps)) {
+  const allowedFps =
+    typeof allowedFpsForModel === "function"
+      ? allowedFpsForModel(modelKey)
+      : ALLOWED_FPS;
+  if (!allowedFps.includes(fps)) {
     return NextResponse.json(
-      { error: `fps must be one of ${ALLOWED_FPS.join(", ")}` },
+      {
+        error: `fps must be one of ${allowedFps.join(", ")} for ${modelKey}`,
+      },
       { status: 400 },
     );
   }
@@ -154,8 +176,18 @@ export async function POST(req: NextRequest) {
   });
 
   try {
-    if (!(await reviewed(imageUrl)))
-      return Response.json({ error: "Unapproved image" }, { status: 403 });
+    if (!(await reviewed(imageUrl))) {
+      const strict =
+        typeof requireReviewedImages === "function" && requireReviewedImages();
+      return Response.json(
+        {
+          error: strict
+            ? "Unapproved image"
+            : "Please upload a valid JPEG or PNG image up to 2 MiB.",
+        },
+        { status: strict ? 403 : 400 },
+      );
+    }
     const row = useW ? { account: "waffo" } : await binding(user);
     if (!row)
       return Response.json(

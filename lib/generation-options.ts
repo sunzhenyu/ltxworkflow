@@ -27,11 +27,26 @@ export type ModelInfo = {
   badge?: string;
 };
 
-// Ordered cheapest → most expensive (by credit cost at the default 6s clip):
-// Fast 6cr < 22B Distilled 7cr < Pro 9cr = 22B Full 9cr < 2.5 Fast/Pro (newer,
-// pricier per-second). The UI defaults to the first entry, so the
-// lowest-cost model is preselected.
+// Ordered newest generation first (LTX 2.5 Fast / Pro), followed by LTX 2.3
+// options ordered by credit cost. The UI defaults to the first entry so the
+// latest LTX 2.5 Fast model is preselected.
 export const MODELS: ModelInfo[] = [
+  {
+    key: "ltx-2.5-fast",
+    label: "LTX 2.5 Fast",
+    shortDescription:
+      "Latest generation — native audio, sharper motion, up to 4K.",
+    pricingType: "per_second",
+    badge: "Latest",
+  },
+  {
+    key: "ltx-2.5-pro",
+    label: "LTX 2.5 Pro",
+    shortDescription:
+      "Latest generation, quality-optimized. Slower, highest fidelity.",
+    pricingType: "per_second",
+    badge: "Latest",
+  },
   {
     key: "ltx-2.3-fast",
     label: "LTX 2.3 Fast",
@@ -56,20 +71,6 @@ export const MODELS: ModelInfo[] = [
     label: "LTX 2.3 22B Full",
     shortDescription: "Full 22B weights — highest fidelity, highest cost.",
     pricingType: "per_megapixel",
-  },
-  {
-    key: "ltx-2.5-fast",
-    label: "LTX 2.5 Fast",
-    shortDescription:
-      "Latest generation — native audio, sharper motion, up to 4K.",
-    pricingType: "per_second",
-  },
-  {
-    key: "ltx-2.5-pro",
-    label: "LTX 2.5 Pro",
-    shortDescription:
-      "Latest generation, quality-optimized. Slower, highest fidelity.",
-    pricingType: "per_second",
   },
 ];
 
@@ -125,6 +126,12 @@ export function isResolutionSupported(
   resolution: Resolution,
 ): boolean {
   return resolutionsForModel(key).includes(resolution);
+}
+
+// Per fal.ai OpenAPI schema, lightricks/ltx-2.5/image-to-video/pro accepts
+// 24, 25, or 50 fps (not 48). All other models accept [24, 25, 48, 50].
+export function allowedFpsForModel(key: ModelKey): Fps[] {
+  return key === "ltx-2.5-pro" ? [24, 25, 50] : [24, 25, 48, 50];
 }
 
 export type Quotes = Record<string, number>;

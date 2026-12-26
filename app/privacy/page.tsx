@@ -93,9 +93,9 @@ export default function PrivacyPage() {
                   credit records for delivery, disputes and refunds. Waffo
                   Prompt Sift screens all generation prompts, including those
                   funded by Creem, when Waffo production sales or generation is
-                  enabled. We record the verdict and request ID, and authorized
-                  reviewers inspect the output and record their decision before
-                  delivery.
+                  enabled. We record the verdict and request ID. When manual
+                  output review is active, authorized reviewers inspect the
+                  output and record their decision before delivery.
                 </li>
                 <li>
                   When billing is available, Creem processes checkout, payments,
@@ -106,14 +106,15 @@ export default function PrivacyPage() {
                   payment details directly with your selected payment provider.
                 </li>
                 <li>
-                  When online generation is available, our server checks the
-                  submitted image against approved file hashes. For Creem-funded
+                  When online generation is available, our server validates the
+                  uploaded JPEG or PNG image (and checks approved file hashes
+                  when pre-approved still mode is active). For Creem-funded
                   jobs, Creem screens the actual text prompt with account and
-                  job identifiers. This text review cannot check the image. We
-                  send the reviewed still, prompt and settings to fal.ai for
-                  video processing and provider safety checks after
-                  authorization. Filters can miss harmful material. Do not
-                  upload sensitive information.
+                  job identifiers. We send the validated still, prompt and
+                  settings to fal.ai (LTX 2.5 and LTX 2.3) for video processing
+                  with upstream safety moderation after authorization. Filters
+                  can miss harmful material. Do not upload sensitive
+                  information.
                 </li>
                 <li>
                   Supabase stores account and wallet links, generation history

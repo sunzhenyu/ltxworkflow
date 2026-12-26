@@ -38,25 +38,38 @@ export default function PricingBalanceBanner() {
   }, [status]);
 
   if (status !== "authenticated") return null;
+  if (!waffo && wallet === null && (!balance || balance <= 0)) return null;
   return (
-    <p className="text-sm text-emerald-300">
-      {waffo && (
-        <>
-          Waffo {waffo.mode} · {waffo.balance} credits ·{" "}
-          {waffo.reserved > 0 && <>{waffo.reserved} reserved · </>}
-          {waffo.available} spendable.{" "}
-        </>
-      )}
-      Creem wallet · {wallet ?? "unavailable"}. Legacy record (read-only) ·{" "}
-      <strong>{balance ?? "unavailable"}</strong>{" "}
-      {balance === 1 ? "credit" : "credits"}.{" "}
-      <Link href="/generate" className="underline hover:text-emerald-200">
-        View generation history
-      </Link>
-      {" · "}
-      <a className="underline" href="/pricing#orders">
-        Orders and refund help
-      </a>
-    </p>
+    <div className="rounded-xl border border-emerald-900/60 bg-emerald-950/20 px-4 py-3 text-sm text-emerald-300 space-y-1">
+      <p>
+        {waffo && (
+          <>
+            Waffo{waffo.mode === "test" ? " test" : ""} wallet ·{" "}
+            <strong>{waffo.available}</strong> spendable{" "}
+            {waffo.available === 1 ? "credit" : "credits"}
+            {waffo.reserved > 0 && <> ({waffo.reserved} reserved for review)</>}.{" "}
+          </>
+        )}
+        {wallet !== null && (
+          <>
+            Creem wallet · <strong>{wallet}</strong>{" "}
+            {wallet === 1 ? "credit" : "credits"}.{" "}
+          </>
+        )}
+        {balance !== null && balance > 0 && (
+          <>
+            Legacy record (read-only) · <strong>{balance}</strong>{" "}
+            {balance === 1 ? "credit" : "credits"}.{" "}
+          </>
+        )}
+        <Link href="/generate" className="underline hover:text-emerald-200">
+          Open generator &amp; history
+        </Link>
+        {" · "}
+        <a className="underline hover:text-emerald-200" href="/pricing#orders">
+          Recent orders
+        </a>
+      </p>
+    </div>
   );
 }

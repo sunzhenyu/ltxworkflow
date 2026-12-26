@@ -35,9 +35,9 @@ const UPSELL_HREF = SMALL_PACK?.creemProductId
 type ApiStatus = "pending" | "running" | "completed" | "failed";
 type UiStatus = "idle" | "submitting" | "running" | "completed" | "failed";
 
-// Default to the cheapest model — MODELS is ordered by credit cost ascending,
-// so the first entry is always the lowest-cost option.
-const DEFAULT_MODEL: ModelKey = "ltx-2.3-fast";
+// Default to the latest generation model — MODELS is ordered newest first
+// (LTX 2.5 Fast / Pro), followed by LTX 2.3 options.
+const DEFAULT_MODEL: ModelKey = "ltx-2.5-fast";
 const DEFAULT_RES: Resolution = "1080p";
 const DEFAULT_DURATION: Duration = 6;
 const DEFAULT_ASPECT: AspectRatio = "auto";
@@ -98,7 +98,11 @@ export default function Generator({
   // Form state
   const [imageUrl, setImageUrl] = useState("");
   const [prompt, setPrompt] = useState("");
-  const [model, setModel] = useState<ModelKey>(DEFAULT_MODEL);
+  const [model, setModel] = useState<ModelKey>(
+    allowedModels.includes(DEFAULT_MODEL)
+      ? DEFAULT_MODEL
+      : (allowedModels[0] ?? DEFAULT_MODEL),
+  );
   const [aspect, setAspect] = useState<AspectRatio>(DEFAULT_ASPECT);
   const [duration, setDuration] = useState<Duration>(DEFAULT_DURATION);
   const [resolution, setResolution] = useState<Resolution>(DEFAULT_RES);
@@ -385,7 +389,7 @@ export default function Generator({
         }),
       });
       const data = await res.json();
-      if (res.status < 500) {
+      if (res.status < 500 || data?.reversed === true) {
         pendingKey.current = null;
         sessionStorage.removeItem(storageKey);
       }
@@ -443,15 +447,20 @@ export default function Generator({
                 {balance === 1 ? "paid credit" : "paid credits"}
               </span>
               {!sales && balance < cost && (
-                <span>Insufficient balance · sales closed</span>
+                <a
+                  href="/pricing"
+                  className="text-xs text-amber-300 hover:text-amber-200 underline whitespace-nowrap"
+                >
+                  Insufficient credits · Pricing →
+                </a>
               )}
               {sales && balance < cost ? (
                 <a
                   onClick={saveDraft}
-                  href={UPSELL_HREF}
+                  href={wallet === "waffo" ? "/pricing#packs" : UPSELL_HREF}
                   className="text-xs bg-amber-500 hover:bg-amber-400 text-gray-950 font-semibold px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap"
                 >
-                  {SMALL_PACK?.creemProductId
+                  {SMALL_PACK
                     ? `Get ${SMALL_PACK.credits} credits — $${SMALL_PACK.priceUsd}`
                     : "Buy more credits →"}
                 </a>
@@ -660,7 +669,10 @@ export default function Generator({
               {/* Post-success upsell — only when they can't fund another clip.
                 This is the highest-intent moment: they just watched their
                 generation succeed and now hit a wall on the next one. */}
-              {sales && SMALL_PACK?.creemProductId && balance < cost && (
+              {sales &&
+                SMALL_PACK &&
+                (wallet === "waffo" || SMALL_PACK.creemProductId) &&
+                balance < cost && (
                 <div className="bg-gradient-to-r from-amber-900/30 via-orange-900/20 to-amber-900/30 border border-amber-600/50 rounded-xl p-5 space-y-3">
                   <div>
                     <p className="text-sm font-semibold text-white">
@@ -668,7 +680,7 @@ export default function Generator({
                     </p>
                     <p className="text-xs text-amber-100/80 mt-1">
                       Add {SMALL_PACK.credits} credits for $
-                      {SMALL_PACK.priceUsd} —
+                      {SMALL_PACK.priceUsd} —{" "}
                       {Math.floor(SMALL_PACK.credits / cost)} clips at this
                       setting. One-time, no subscription.
                     </p>
@@ -676,7 +688,7 @@ export default function Generator({
                   <div className="flex flex-wrap items-center gap-3">
                     <a
                       onClick={saveDraft}
-                      href={UPSELL_HREF}
+                      href={wallet === "waffo" ? "/pricing#packs" : UPSELL_HREF}
                       className="inline-flex items-center gap-2 bg-amber-500 hover:bg-amber-400 text-gray-950 font-semibold px-5 py-2 rounded-lg text-sm transition-colors"
                     >
                       Get {SMALL_PACK.credits} credits — ${SMALL_PACK.priceUsd}{" "}
@@ -684,10 +696,10 @@ export default function Generator({
                     </a>
                     <a
                       onClick={saveDraft}
-                      href="/pricing"
+                      href="/pricing#packs"
                       className="text-xs text-amber-200/80 hover:text-amber-100 underline"
                     >
-                      or see subscription plans
+                      See all credit packs
                     </a>
                   </div>
                 </div>
@@ -917,7 +929,7 @@ function Chip<T>({
 // `Content-Disposition: inline` which makes plain `<a download>` open the
 // video in a new tab instead of triggering a browser save.
 // ─────────────────────────────────────────────────────────────────────────────
-async function downloadVideo(url: string, filename = "ltx-2.3-video.mp4") {
+async function downloadVideo(url: string, filename = "ltx-video.mp4") {
   try {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`download fetch ${res.status}`);

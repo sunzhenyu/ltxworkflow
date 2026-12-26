@@ -53,13 +53,28 @@ export function eventsReady() {
     process.env.CREEM_DELIVERY_VERIFIED === "enabled"
   );
 }
-// Optional endpoints require a merchant review and an explicit provider safety switch.
+const SUPPORTED_MODELS = [
+  "ltx-2.5-fast",
+  "ltx-2.5-pro",
+  "ltx-2.3-fast",
+  "ltx-2.3-22b-distilled",
+  "ltx-2.3-pro",
+  "ltx-2.3-22b",
+] as const;
+
+// All verified LTX 2.5 and LTX 2.3 endpoints are enabled by default in open
+// production. Setting LTX_REVIEWED_MODELS optionally restricts generation to
+// an explicit comma-separated subset of SUPPORTED_MODELS.
 export function reviewedModel(key: string) {
-  if (key === "ltx-2.3-fast") return true;
-  return (
-    ["ltx-2.3-pro", "ltx-2.3-22b", "ltx-2.3-22b-distilled"].includes(key) &&
-    !!process.env.LTX_REVIEWED_MODELS?.split(",").some((v) => v.trim() === key)
-  );
+  if (!SUPPORTED_MODELS.includes(key as (typeof SUPPORTED_MODELS)[number]))
+    return false;
+  const override = process.env.LTX_REVIEWED_MODELS?.trim();
+  if (!override) return true;
+  return override
+    .split(",")
+    .map((v) => v.trim())
+    .filter(Boolean)
+    .includes(key);
 }
 export function online() {
   return (
@@ -68,6 +83,29 @@ export function online() {
     (process.env.LTX_SWEEP_SECRET?.length ?? 0) >= 32 &&
     process.env.LTX_PAID_ONLINE === "enabled" &&
     process.env.LTX_REVIEWED_IMAGES === "enabled" &&
+    !!process.env.FAL_KEY?.trim()
+  );
+}
+// Existing Creem wallet holders can optionally spend down remaining credits
+// even after new Creem sales and review windows are closed.
+export function creemSpendReady() {
+  return (
+    online() ||
+    (process.env.LTX_CREEM_SPEND === "enabled" &&
+      eventsReady() &&
+      (process.env.LTX_SWEEP_SECRET?.length ?? 0) >= 32 &&
+      process.env.LTX_PAID_ONLINE === "enabled" &&
+      !!process.env.FAL_KEY?.trim())
+  );
+}
+export function creemOnline(owner?: string) {
+  if (!owner || !/^[a-zA-Z0-9_-]{1,128}$/.test(owner)) return false;
+  if (online() && reviewAllowed(owner)) return true;
+  return (
+    process.env.LTX_CREEM_SPEND === "enabled" &&
+    eventsReady() &&
+    (process.env.LTX_SWEEP_SECRET?.length ?? 0) >= 32 &&
+    process.env.LTX_PAID_ONLINE === "enabled" &&
     !!process.env.FAL_KEY?.trim()
   );
 }

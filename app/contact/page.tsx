@@ -37,8 +37,8 @@ export default function ContactPage() {
               Billing, cancellation and safety support
             </h2>
             <p>
-              For image approval, ask for submission instructions before sharing
-              files. Do not email sensitive media. Manage renewals through{" "}
+              Do not email sensitive media. Manage existing Creem renewals
+              through{" "}
               <a className="underline" href="/pricing">
                 billing
               </a>{" "}

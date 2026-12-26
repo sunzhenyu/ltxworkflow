@@ -40,9 +40,10 @@ export default function TermsPage() {
               </h2>
               <p className="text-gray-400">
                 ltxworkflow.com provides tools for generating ComfyUI workflow
-                JSON files for LTX 2.5 and 2.3 video generation models. We also
-                provide model download links, setup guides, and a local JSON
-                checker.
+                JSON files for LTX 2.5 and 2.3 video generation models, model
+                download links, setup guides, a local JSON checker, and paid
+                online LTX 2.5 and LTX 2.3 image-to-video generation powered by
+                third-party infrastructure (fal.ai).
               </p>
             </section>
 

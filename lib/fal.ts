@@ -114,6 +114,24 @@ export type SubmitI2VResult = {
  * URLs fal wants us to use — we store those and use them verbatim later.
  */
 export const rejected = new Error("Job rejected");
+export class FalRejectError extends Error {
+  readonly httpStatus: number;
+  readonly userMessage: string;
+  readonly reason: "provider_balance" | "rate_limit" | "provider_error" | "rejected";
+  constructor(
+    httpStatus: number,
+    userMessage: string,
+    reason: "provider_balance" | "rate_limit" | "provider_error" | "rejected",
+  ) {
+    super(userMessage);
+    this.httpStatus = httpStatus;
+    this.userMessage = userMessage;
+    this.reason = reason;
+  }
+}
+export function isRejected(err: unknown): err is Error {
+  return err === rejected || err instanceof FalRejectError;
+}
 export async function submitI2V(
   params: SubmitI2VParams,
 ): Promise<SubmitI2VResult> {
@@ -124,10 +142,15 @@ export async function submitI2V(
 
   const body: Record<string, unknown> = {
     image_url: params.imageUrl,
-    enable_safety_checker: true,
     prompt: params.prompt,
     generate_audio: params.generateAudio,
   };
+  // LTX 2.3 endpoints accept an explicit enable_safety_checker boolean;
+  // Lightricks LTX 2.5 partner endpoints enforce safety moderation server-side
+  // and omit enable_safety_checker from their OpenAPI schema.
+  if (!params.model.startsWith("ltx-2.5")) {
+    body.enable_safety_checker = true;
+  }
 
   if (m.pricingType === "per_second") {
     body.duration = params.durationSeconds;
@@ -154,8 +177,39 @@ export async function submitI2V(
   });
 
   if (!res.ok) {
-    if ([400, 401, 403, 404, 413, 422, 429].includes(res.status))
-      throw rejected;
+    const text = await res.text().catch(() => "");
+    if (
+      res.status === 402 ||
+      (res.status === 403 &&
+        /balance|exhausted|locked|billing|payment|credit/i.test(text))
+    ) {
+      throw new FalRejectError(
+        503,
+        "Video generation is temporarily unavailable while provider capacity is being topped up. Your credits have been refunded in full.",
+        "provider_balance",
+      );
+    }
+    if (res.status === 429) {
+      throw new FalRejectError(
+        429,
+        "Video generation queue is temporarily busy. Your credits have been refunded in full. Please try again shortly.",
+        "rate_limit",
+      );
+    }
+    if (res.status >= 500 && res.status < 600) {
+      throw new FalRejectError(
+        503,
+        "Video generation provider encountered a temporary error. Your credits have been refunded in full. Please try again shortly.",
+        "provider_error",
+      );
+    }
+    if ([400, 401, 403, 404, 413, 422].includes(res.status)) {
+      throw new FalRejectError(
+        422,
+        "Generation request was rejected by the video provider. Your credits have been refunded in full.",
+        "rejected",
+      );
+    }
     throw Error("Unconfirmed submission");
   }
   const data = (await res.json()) as FalSubmitResponse;
