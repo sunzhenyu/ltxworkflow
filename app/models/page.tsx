@@ -7,12 +7,12 @@ import Footer from "@/components/Footer";
 import { MODELS } from "@/lib/models";
 
 export const metadata: Metadata = {
-  title: "LTX 2.5 & LTX 2.3 ComfyUI Models — Choose by VRAM (16 / 24 / 32 GB)",
+  title: "LTX 2.5 & LTX 2.3 ComfyUI Models — Choose by VRAM (16–48 GB)",
   description: "Pick the right LTX 2.5 or LTX 2.3 model for your GPU. Grouped by VRAM tier, with GGUF quants, IC-LoRAs, Gemma text encoders, and per-file install paths. Hugging Face sources on each model page.",
   alternates: { canonical: "https://ltxworkflow.com/models" },
   openGraph: {
     title: "LTX 2.5 & LTX 2.3 ComfyUI Models — Choose by VRAM",
-    description: "Pick the right LTX 2.5 or LTX 2.3 model for your GPU. 16 GB GGUF/FP8, 24 GB, 32 GB BF16. Plus IC-LoRAs and Gemma text encoders.",
+    description: "Pick the right LTX 2.5 or LTX 2.3 model for your GPU. Compare GGUF, INT8 and BF16 files. Plus IC-LoRAs and Gemma text encoders.",
     url: "https://ltxworkflow.com/models",
     type: "website",
   },
@@ -23,11 +23,11 @@ const LTX_25_GROUPS = [
     id: "25-16gb",
     label: "LTX 2.5 · 16GB VRAM — Community GGUF (offload candidate)",
     ids: ["ltx25-distilled-gguf-q3ks", "ltx25-distilled-gguf-q4km", "ltx25-gemma4-gguf-q5km", "ltx25-gemma4-gguf-q4km", "ltx25-gemma4-gguf-q2k"],
-    note: "The official LTX 2.5 files alone need 34GB+ combined (int8-convrot transformer + Gemma 4 text encoder), so 16GB cards can try community GGUF quants for both the transformer and the text encoder. Requires the ComfyUI-GGUF custom node.",
+    note: "Abiray transformers are public. The elix3r projected encoders are gated. Use UnetLoaderGGUF and CLIPLoaderGGUF (ltxv) respectively. Check the Gemma 4 patch and allow for offload. These combinations are unverified.",
   },
   {
     id: "25-24gb",
-    label: "LTX 2.5 · 24GB VRAM — Official INT8 / NVFP4 + Gemma 4 INT8",
+    label: "LTX 2.5 · 24–32GB planning · INT8, NVFP4 and GGUF alternatives",
     ids: [
       "ltx25-dev-int8",
       "ltx25-distilled-int8",
@@ -36,13 +36,13 @@ const LTX_25_GROUPS = [
       "ltx25-distilled-gguf-q6k",
       "ltx25-distilled-gguf-q8",
     ],
-    note: "Smallest official LTX 2.5 quants. int8-convrot is the first-party ComfyUI format (there's no separate FP8 build and no Kijai fork for 2.5). NVFP4 needs a Blackwell (RTX 50xx) GPU for native matmul speed.",
+    note: "The I2V export uses distilled INT8 and projected INT8 Gemma 4. Plan for offloading. NVFP4 requires runtime support. GGUF needs manual loader changes.",
   },
   {
     id: "25-32gb",
-    label: "LTX 2.5 · 32GB VRAM — Official Full Precision (BF16)",
+    label: "LTX 2.5 · BF16 · staged loading on 32–48GB",
     ids: ["ltx25-dev-bf16", "ltx25-distilled-bf16", "ltx25-gemma4-bf16"],
-    note: "Official Lightricks BF16 checkpoints and the full Gemma 4 12B text encoder (projection layer bundled in, unlike LTX 2.3's separate projection file).",
+    note: "The BF16 transformer and encoder total about 68 GB on disk. They cannot stay together in 48 GB of VRAM. Try INT8 first at 32 GB.",
   },
   {
     id: "25-components",
@@ -56,7 +56,7 @@ const LTX_25_GROUPS = [
       "ltx25-temporal-upscaler-x2",
       "ltx25-duration-head",
     ],
-    note: "Video VAE is required for every setup. Duration head and video-vae-conv are new in 2.5, with no LTX 2.3 equivalent. All official LTX 2.5 repos are gated — sign in to HuggingFace and accept the license before downloading.",
+    note: "Video VAE is required for every setup. Duration head and video-vae-conv are new in 2.5, with no LTX 2.3 equivalent. Lightricks/LTX-2.5 is gated — sign in to HuggingFace and accept the license before downloading.",
   },
   {
     id: "25-creative-lab",
@@ -73,7 +73,7 @@ const LTX_25_GROUPS = [
       "ltx25-lora-cinemagraph",
       "ltx25-lora-slow-motion-control",
     ],
-    note: "Video-to-video IC-LoRAs retrained on LTX-2.5-22B (released 2026-09-08..10) — the LTX 2.3 files do not work on 2.5. Each repo is separately gated. Most use a trigger word (DEBLUR, ENHANCE QUALITY, COLORIZE, ADD WATER, CINEMAGRAPH_MOTION); Lightricks recommends stage-1-only inference at native resolution so the reference stays attached through the whole denoise. Place in models/loras/.",
+    note: "Video-to-video IC-LoRAs retrained on LTX-2.5-22B (released 2026-09-08..10) — the LTX 2.3 files do not work on 2.5. Check access per repository. Most use a trigger word (DEBLUR, ENHANCE QUALITY, COLORIZE, ADD WATER, CINEMAGRAPH_MOTION); Lightricks recommends stage-1-only inference at native resolution so the reference stays attached through the whole denoise. Place in models/loras/.",
   },
 ];
 
@@ -213,9 +213,9 @@ export default function ModelsPage() {
           "price": "0",
           "priceCurrency": "USD"
         },
-        "description": "LTX 2.5 and LTX 2.3 AI video generation models for ComfyUI. Includes VAEs, GGUF/FP8 quantized models for 16GB VRAM, Gemma text encoders, and official checkpoints.",
+        "description": "LTX 2.5 and LTX 2.3 AI video generation models for ComfyUI. Includes VAEs, GGUF and FP8 files, Gemma text encoders, and official checkpoints.",
         "downloadUrl": "https://ltxworkflow.com/models",
-        "softwareRequirements": "ComfyUI, CUDA GPU with 16GB+ VRAM"
+        "softwareRequirements": "ComfyUI, compatible GPU and workflow-specific memory"
       })}} />
       <Nav activeHref="/models" />
 
@@ -268,6 +268,7 @@ export default function ModelsPage() {
           <span className="text-xs bg-amber-600 text-white px-2 py-0.5 rounded-full font-medium">Newest</span>
           <h2 className="text-xl font-extrabold text-gray-100">LTX 2.5</h2>
         </div>
+        <p className="text-sm text-gray-300">Tiers are estimates for planning. <Link className="underline text-violet-300" href="/guide/ltx-2-5-vram-requirements">Compare 16–48 GB setups and the reported GGUF test</Link>.</p>
         {LTX_25_GROUPS.map((group) => {
           const models = group.ids.map((id) => modelMap[id]).filter(Boolean);
           return (
@@ -306,7 +307,7 @@ export default function ModelsPage() {
                     <p className="text-xs text-gray-500 flex-1">{m.description}</p>
                     <div className="flex items-center justify-between text-xs text-gray-500">
                       <span>{m.size}</span>
-                      <span className="text-violet-400">{m.vram}GB+ VRAM</span>
+                      <span className="text-violet-400">{m.vram}GB planning tier</span>
                     </div>
                     <div className="flex gap-2 mt-1">
                       <a
@@ -405,7 +406,7 @@ export default function ModelsPage() {
       <section id="guide" className="scroll-mt-8 bg-gray-900 rounded-xl p-5 space-y-4 border border-gray-800">
         <div className="flex items-center gap-2">
           <span className="text-xs bg-violet-700 text-violet-100 px-2 py-0.5 rounded-full font-medium">Official Guide</span>
-          <h2 className="text-base font-bold text-gray-100">How to Choose the Right Model</h2>
+          <h2 className="text-base font-bold text-gray-100">How to Choose an LTX 2.3 Model</h2>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs text-gray-400">
           <div className="space-y-1">

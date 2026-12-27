@@ -2598,3 +2598,29 @@ test("Waffo checkout emits redacted diagnostic logs and redirects browser forms 
   assert.ok(pricingSource.includes("Object.hasOwn(WAFFO_ERROR_MESSAGES"));
   assert.ok(!pricingSource.includes("{rawError}"));
 });
+
+test("LTX 2.5 VRAM guide renders tier links and the same FAQ in HTML and JSON-LD", () => {
+  const { renderToStaticMarkup } = resolve("react-dom/server");
+  const guide = load("app/guide/ltx-2-5-vram-requirements/page.tsx", {
+    "react/jsx-runtime": resolve("react/jsx-runtime"),
+    "next/link": "a",
+    "@/components/Nav": () => null,
+    "@/components/Footer": () => null,
+  });
+  const html = renderToStaticMarkup(guide.default());
+  const body = html.match(/<article.*?<\/article>/s)[0];
+  for (const gb of [16, 24, 32, 48]) {
+    assert.ok(body.includes('id="' + gb + 'gb"'));
+    assert.ok(body.includes('href="#' + gb + 'gb"'));
+  }
+  for (const term of ["68.28", "UnetLoaderGGUF", "CLIPLoaderGGUF", "ltxv", "/workflow-checker", "/workflows#workflow", "/models#vram"]) {
+    assert.ok(body.includes(term), term);
+  }
+  const faq = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1]);
+  assert.equal(faq["@type"], "FAQPage");
+  assert.equal(faq.mainEntity.length, 4);
+  for (const { name, acceptedAnswer } of faq.mainEntity) {
+    assert.ok(body.includes(name));
+    assert.ok(body.includes(acceptedAnswer.text));
+  }
+});

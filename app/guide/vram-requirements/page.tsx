@@ -152,7 +152,7 @@ export default function VramRequirementsPage() {
         href="/guide/ltx-2-5-vram-requirements"
         className="block bg-violet-950/40 border border-violet-700/40 rounded-lg px-4 py-2.5 text-sm text-violet-300 hover:text-violet-200 hover:border-violet-600/60 transition-colors"
       >
-        LTX 2.5 is out — official files need 24GB+, 16GB requires the GGUF path. See the LTX 2.5 VRAM guide →
+        Compare LTX 2.5 GGUF, INT8 and BF16 setups for 16–48 GB GPUs →
       </Link>
 
       <article className="space-y-6">

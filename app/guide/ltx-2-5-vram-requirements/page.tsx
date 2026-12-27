@@ -3,31 +3,25 @@ import Link from "next/link";
 import Nav from "@/components/Nav";
 import Footer from "@/components/Footer";
 
+const title = "LTX 2.5 VRAM Requirements for 16GB, 24GB, 32GB and 48GB GPUs";
+const description = "Compare LTX 2.5 ComfyUI setups by GPU. See the reported 16GB GGUF test, plan INT8 and BF16 offload, and check file sizes, loaders and peak VRAM.";
+const url = "https://ltxworkflow.com/guide/ltx-2-5-vram-requirements";
 export const metadata: Metadata = {
-  title: "LTX 2.5 VRAM Requirements — Why 16GB Needs the Community GGUF Path",
-  description: "LTX 2.5's official files alone need 24GB+ VRAM (INT8/NVFP4 transformer + Gemma 4 encoder). 16GB cards must use community GGUF quants instead. Full quant table across every known LTX 2.5 GGUF repo.",
-  alternates: { canonical: "https://ltxworkflow.com/guide/ltx-2-5-vram-requirements" },
-  openGraph: {
-    title: "LTX 2.5 VRAM Requirements — Why 16GB Needs GGUF",
-    description: "Official LTX 2.5 files need 24GB+. Here's every GGUF quant that gets it down to 16GB.",
-    url: "https://ltxworkflow.com/guide/ltx-2-5-vram-requirements",
-    type: "article",
-  },
+  title, description, alternates: { canonical: url },
+  openGraph: { title, description, url, type: "article" },
 };
 
-const LAST_UPDATED = "2026-09-09";
-
-const officialCombos = [
-  { transformer: "NVFP4 distilled — 18.72 GB", encoder: "INT8 convrot Gemma 4 — 15.37 GB", total: "≈ 34.09 GB", minVram: "24 GB (tight) / 32 GB comfortable" },
-  { transformer: "INT8 convrot distilled — 21.50 GB", encoder: "INT8 convrot Gemma 4 — 15.37 GB", total: "≈ 36.87 GB", minVram: "32 GB" },
-  { transformer: "BF16 distilled — 42.02 GB", encoder: "BF16 Gemma 4 — 26.26 GB", total: "≈ 68.28 GB", minVram: "48 GB, or 32 GB with heavy offloading" },
+const tiers = [
+  ["16", "Manual GGUF", "Try the elix3r single-stage example with CPU offload. It needs compatible loaders and spare system RAM.", "gguf"],
+  ["24", "INT8 with offload", "Start small. Unload Gemma after encoding. If denoising still runs out of memory, try a smaller GGUF transformer.", "int8"],
+  ["32", "INT8 first", "Keep offload available. Measure the first pass before enabling 2× upscaling. The BF16 transformer alone exceeds this tier.", "int8"],
+  ["48", "INT8 or staged BF16", "For BF16, move the encoder out before denoising. Both weights together exceed 48 GB. Leave room for decoding.", "weights"],
 ];
 
-const gpuTable = [
-  { gpu: "16 GB (RTX 4060 Ti, 4070, 4080)", verdict: "GGUF only", note: "No official combination fits — use the community GGUF transformer + GGUF Gemma 4 encoder below" },
-  { gpu: "24 GB (RTX 3090, 4090)", verdict: "Official INT8/NVFP4, or GGUF Q6_K/Q8_0", note: "Smallest official combo (NVFP4 + INT8 Gemma 4) is tight at 24GB; GGUF Q6_K/Q8_0 leaves more headroom" },
-  { gpu: "32 GB (RTX 5090)", verdict: "Official INT8/NVFP4 comfortably, BF16 with offloading", note: "NVFP4 gets native matmul speedups on Blackwell" },
-  { gpu: "48 GB+ (A6000, A100, H100)", verdict: "Official BF16 full precision", note: "Full transformer + full Gemma 4 encoder resident, no offloading needed" },
+const official = [
+  ["nvfp4", "NVFP4", "18.72", "int8", "15.37", "34.09"],
+  ["int8", "INT8", "21.50", "int8", "15.37", "36.87"],
+  ["bf16", "BF16", "42.02", "bf16", "26.26", "68.28"],
 ];
 
 const ggufQuants = [
@@ -43,224 +37,132 @@ const ggufQuants = [
   { file: "gemma4-12b-with-proj-ltx-2.5-Q2_K.gguf", repo: "elix3r/gemma4-12b-with-proj-ltx-2.5-GGUF", size: "5.96 GB", onSite: "ltx25-gemma4-gguf-q2k" },
 ];
 
+const hf = "https://huggingface.co/";
+const encoder = hf + "elix3r/gemma4-12b-with-proj-ltx-2.5-GGUF";
+const transformer = hf + "elix3r/LTX-2.5-22b-distilled-GGUF";
+const abiray = hf + "Abiray/LTX-2.5-Distilled-GGUF";
+const questions = [
+  ["Can LTX 2.5 run on 16GB VRAM?",
+    "Yes, elix3r reports a 16 GB run with matching Q5_K_M GGUF weights, a patched loader and host offload. That result does not establish a minimum or verify other combinations."],
+  ["What should I try on a 24GB or 32GB GPU?",
+    "Start with the ComfyUI distilled INT8 transformer and projected Gemma 4 INT8. Allow CPU offload on both cards and measure peak usage at your target frame count."],
+  ["Can I keep both BF16 models on a 48GB GPU?",
+    "No. The two BF16 files total about 68 GB before runtime buffers. Stage the encoder and transformer separately or use smaller weights."],
+  ["Do I need a Hugging Face account for GGUF?",
+    "Abiray lists public transformer files. The elix3r transformer and encoder repositories are gated separately, as is Lightricks/LTX-2.5 for the VAEs. Check each repository before downloading."],
+];
 const faqSchema = {
   "@context": "https://schema.org",
   "@type": "FAQPage",
-  mainEntity: [
-    {
-      "@type": "Question",
-      name: "What is the minimum VRAM to run LTX 2.5?",
-      acceptedAnswer: {
-        "@type": "Answer",
-        text: "16 GB VRAM, but only via community GGUF quants — the LTX-2.5-Distilled-Q3_K_S/Q4_K_M GGUF transformer plus a gemma4-12b-with-proj-ltx-2.5 GGUF text encoder (Q5_K_M 9.51 GB or Q4_K_M 8.41 GB). None of the official Lightricks/LTX-2.5 files fit a 16 GB card once you add the required Gemma 4 encoder.",
-      },
-    },
-    {
-      "@type": "Question",
-      name: "Why doesn't LTX 2.5 fit on 16GB like LTX 2.3 does?",
-      acceptedAnswer: {
-        "@type": "Answer",
-        text: "LTX 2.5's smallest official text encoder (Gemma 4 12B INT8 convrot) is 15.37 GB, versus 9.5 GB for LTX 2.3's Gemma 3 FP4 encoder. Paired with the smallest official transformer (18.72 GB NVFP4 or 21.50 GB INT8 convrot), the combined official minimum is roughly 34 GB — well past 16 GB, and past 24 GB too.",
-      },
-    },
-    {
-      "@type": "Question",
-      name: "Do I need to sign in to HuggingFace to download LTX 2.5?",
-      acceptedAnswer: {
-        "@type": "Answer",
-        text: "For the official files, yes. The Lightricks/LTX-2.5 repo is gated: you must be signed in to HuggingFace and click \"Agree and Access\" before any download link works. The community GGUF quants (Abiray, elix3r) are not gated.",
-      },
-    },
-    {
-      "@type": "Question",
-      name: "What's the recommended LTX 2.5 setup for 24GB VRAM?",
-      acceptedAnswer: {
-        "@type": "Answer",
-        text: "The official NVFP4 distilled transformer (18.72 GB) plus the official INT8 convrot Gemma 4 encoder (15.37 GB) is the smallest all-official combination, though it's tight at exactly 24 GB. The community GGUF Q6_K (18.62 GB) or Q8_0 (23.60 GB) transformer paired with the GGUF Gemma 4 encoder leaves more headroom.",
-      },
-    },
-  ],
+  mainEntity: questions.map(([name, text]) => ({
+    "@type": "Question", name, acceptedAnswer: { "@type": "Answer", text },
+  })),
 };
 
 export default function LTX25VramRequirementsPage() {
   return (
-    <main className="max-w-4xl mx-auto px-4 py-8 space-y-8">
+    <main className="max-w-4xl mx-auto px-4 py-8 space-y-6">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }} />
-      <Nav activeHref="/guide" /><p className="bg-gray-900 rounded-xl p-4">Unverified test plan · 16 GB GPU, 64 GB RAM, CPU offload, Q3_K_S + Gemma 4 Q2_K, ComfyUI-GGUF, 608 × 352, 73 frames at 24 fps. Record node versions, peak RAM/VRAM and errors. File sizes alone cannot confirm fit. <Link className="underline" href="/models#vram">Choose files</Link></p>
-
-      <nav className="text-sm">
-        <Link href="/guide" className="text-violet-400 hover:text-violet-300">← Setup Guide</Link>
-      </nav>
-
-      <article className="space-y-6">
-        <header className="space-y-3">
-          <h1 className="text-3xl md:text-4xl font-extrabold">LTX 2.5 VRAM Requirements</h1>
-          <p className="text-lg text-gray-300 leading-relaxed">
-            <strong className="text-white">No official LTX 2.5 checkpoint fits 16 GB.</strong> The smallest official
-            transformer plus the smallest official Gemma 4 text encoder already add up to roughly 34 GB. 16 GB cards
-            need the community GGUF transformer and GGUF Gemma 4 encoder instead — this page has the full quant
-            table.
-          </p>
-          <p className="text-xs text-gray-600">Last updated: {LAST_UPDATED}</p>
+      <Nav activeHref="/guide" />
+      <article className="space-y-9 text-gray-300 leading-relaxed [overflow-wrap:anywhere] [&_a]:text-violet-300 [&_a]:underline [&_a]:underline-offset-4 [&_a:hover]:text-white [&_h2]:text-xl [&_h2]:font-bold [&_h2]:text-white [&_section]:space-y-3 [&_section]:scroll-mt-6 [&_table]:w-full [&_table]:text-left [&_table]:text-sm [&_th]:text-white [&_tr]:border-b [&_tr]:border-gray-800 [&_td]:py-3 [&_th]:py-3 [&_td]:pr-2 [&_th]:pr-2">
+        <header className="space-y-4">
+          <h1 className="text-3xl md:text-4xl font-extrabold text-white">LTX 2.5 VRAM Requirements</h1>
+          <p className="text-lg">On <strong>16 GB</strong>, try the community GGUF example with CPU offload. On <strong>24 or 32 GB</strong>, start with ComfyUI INT8. On <strong>48 GB</strong>, load the BF16 encoder and transformer in separate stages.</p>
+          <nav aria-label="VRAM guide" className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+            {tiers.map(([gb]) => <a key={gb} href={"#" + gb + "gb"}>{gb} GB</a>)}
+            <a href="#weights">Disk sizes</a><a href="#gguf">GGUF test</a><a href="#measure">Measure peak</a><a href="#sources">Sources</a>
+          </nav>
         </header>
 
-        <section className="bg-gray-900 rounded-xl p-5 space-y-3">
-          <h2 className="text-xl font-bold">Quick answer by VRAM tier</h2>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm border-collapse">
-              <thead>
-                <tr className="border-b border-gray-700 text-left text-gray-400 text-xs uppercase tracking-wide">
-                  <th className="py-2 pr-4 font-medium">VRAM</th>
-                  <th className="py-2 pr-4 font-medium">Path</th>
-                  <th className="py-2 font-medium">Notes</th>
-                </tr>
-              </thead>
-              <tbody>
-                {gpuTable.map((row) => (
-                  <tr key={row.gpu} className="border-b border-gray-800/60">
-                    <td className="py-2 pr-4 text-gray-200 font-medium whitespace-nowrap">{row.gpu}</td>
-                    <td className="py-2 pr-4 whitespace-nowrap">
-                      <span
-                        className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
-                          row.verdict === "GGUF only"
-                            ? "bg-amber-900/40 text-amber-400"
-                            : row.verdict.startsWith("Official BF16")
-                            ? "bg-emerald-900/40 text-emerald-400"
-                            : "bg-violet-900/40 text-violet-300"
-                        }`}
-                      >
-                        {row.verdict}
-                      </span>
-                    </td>
-                    <td className="py-2 text-gray-500 text-xs">{row.note}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+        <section id="gpu">
+          <h2>Which setup should I try?</h2>
+          <p>These are starting points. We checked files and workflows on <time dateTime="2026-12-27">27 December 2026</time> and did not run GPU benchmarks.</p>
+          <table>
+            <thead><tr><th scope="col" className="w-16">VRAM</th><th scope="col">First test</th></tr></thead>
+            <tbody>{tiers.map(([gb, path, note, target]) => (
+              <tr key={gb} id={gb + "gb"} className="align-top scroll-mt-6">
+                <th scope="row" className="whitespace-nowrap">{gb} GB</th>
+                <td><a href={"#" + target}>{path}</a><p>{note}</p></td>
+              </tr>
+            ))}</tbody>
+          </table>
+          <Link href="/models#vram">Compare files for your GPU →</Link>
         </section>
 
-        <section className="space-y-3">
-          <h2 className="text-xl font-bold">Official file sizes and offloading</h2>
-          <p className="text-sm text-gray-400">Every LTX 2.5 workflow needs one transformer plus one Gemma 4 text encoder. Here is what the smallest official combinations actually add up to.</p>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm border-collapse">
-              <thead>
-                <tr className="border-b border-gray-700 text-left text-gray-400 text-xs uppercase tracking-wide">
-                  <th className="py-2 pr-4 font-medium">Transformer</th>
-                  <th className="py-2 pr-4 font-medium">Text encoder</th>
-                  <th className="py-2 pr-4 font-medium whitespace-nowrap">Combined</th>
-                  <th className="py-2 font-medium whitespace-nowrap">Practical min VRAM</th>
-                </tr>
-              </thead>
-              <tbody>
-                {officialCombos.map((row) => (
-                  <tr key={row.transformer} className="border-b border-gray-800/60">
-                    <td className="py-2.5 pr-4 text-gray-300 text-xs">{row.transformer}</td>
-                    <td className="py-2.5 pr-4 text-gray-300 text-xs">{row.encoder}</td>
-                    <td className="py-2.5 pr-4 text-gray-400 font-mono text-xs whitespace-nowrap">{row.total}</td>
-                    <td className="py-2.5 text-gray-200 text-xs font-semibold whitespace-nowrap">{row.minVram}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="text-xs text-gray-500">
-            On-disk totals are planning hints. Peak memory depends on offloading, nodes, frame count and resolution. Validate on your hardware.
-          </p>
+        <section id="weights">
+          <h2>How much space do the official files take?</h2>
+          <p>Approximate decimal GB on disk, adding the rounded sizes of two files only. Follow each link for the exact filename. Check hardware and runtime support before choosing NVFP4.</p>
+          <table className="table-fixed tabular-nums">
+            <thead><tr><th scope="col">Distilled</th><th scope="col">Gemma 4</th><th scope="col">Pair (GB)</th></tr></thead>
+            <tbody>{official.map(([id, label, size, enc, encSize, sum]) => (
+              <tr key={id}>
+                <th scope="row"><Link href={"/models/ltx25-distilled-" + id}>{label}</Link><br />{size}</th>
+                <td><Link href={"/models/ltx25-gemma4-" + enc}>{enc.toUpperCase()}</Link><br />{encSize}</td>
+                <td>{sum}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+          <p>During inference, only some weights may be on the GPU at once. Offloading moves weights to system RAM and can slow generation. Runtime precision, activations, temporary buffers, VAEs and upscaling all affect peak VRAM. Adding download sizes cannot tell you the minimum.</p>
         </section>
 
-        <section className="space-y-3">
-          <h2 className="text-xl font-bold">The community GGUF path (16 GB+)</h2>
-          <p className="text-sm text-gray-400">
-            Not gated, and small enough for 16 GB when paired with the GGUF Gemma 4 encoder. Requires the{" "}
-            <a href="https://github.com/city96/ComfyUI-GGUF" target="_blank" rel="noopener noreferrer" className="text-violet-400 hover:text-violet-300">
-              ComfyUI-GGUF
-            </a>{" "}
-            custom node to load. Rows with a page on this site link to their download page; the rest link straight to
-            HuggingFace.
-          </p>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm border-collapse">
-              <thead>
-                <tr className="border-b border-gray-700 text-left text-gray-400 text-xs uppercase tracking-wide">
-                  <th className="py-2 pr-4 font-medium">File</th>
-                  <th className="py-2 pr-4 font-medium whitespace-nowrap">Size</th>
-                  <th className="py-2 font-medium whitespace-nowrap">Repo</th>
-                </tr>
-              </thead>
-              <tbody>
-                {ggufQuants.map((row) => (
-                  <tr key={row.file} className="border-b border-gray-800/60">
-                    <td className="py-2.5 pr-4">
-                      {row.onSite ? (
-                        <Link href={`/models/${row.onSite}`} className="text-emerald-300 hover:text-emerald-200">
-                          <code className="text-xs break-all">{row.file}</code>
-                        </Link>
-                      ) : (
-                        <code className="text-xs text-emerald-300 break-all">{row.file}</code>
-                      )}
-                    </td>
-                    <td className="py-2.5 pr-4 text-gray-400 font-mono text-xs whitespace-nowrap">{row.size}</td>
-                    <td className="py-2.5 text-xs whitespace-nowrap">
-                      <a
-                        href={`https://huggingface.co/${row.repo}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-violet-400 hover:text-violet-300"
-                      >
-                        {row.repo}
-                      </a>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="text-xs text-gray-500">
-            Two more community repos publish LTX 2.5 GGUF quants we haven&apos;t built individual pages for:{" "}
-            <a href="https://huggingface.co/realrebelai/LTX-2.5_GGUFs" target="_blank" rel="noopener noreferrer" className="text-violet-400 hover:text-violet-300">
-              realrebelai/LTX-2.5_GGUFs
-            </a>{" "}
-            (includes a Q2_K at 8.83 GB, the smallest known LTX 2.5 quant) and{" "}
-            <a href="https://huggingface.co/vantagewithai/LTX-2.5-GGUF" target="_blank" rel="noopener noreferrer" className="text-violet-400 hover:text-violet-300">
-              vantagewithai/LTX-2.5-GGUF
-            </a>{" "}
-            (dev and distilled quant sets). Check each repo&apos;s file listing directly for the current set of quants.
-          </p>
+        <section id="gguf">
+          <h2>16 GB evidence and manual GGUF setup</h2>
+          <p>The <a href={encoder}>elix3r encoder card</a> reports end-to-end generation on an RTX 4070 Ti SUPER with 16 GB VRAM, 32 GB RAM and swap. It used Q5_K_M for both files. The author reports encoder tests only for Q2_K and Q4_K_M, without claiming full GPU runs for those encoders.</p>
+          <ol className="list-decimal pl-5 space-y-3">
+            <li>Match the card’s ComfyUI 0.33.0 and <a href="https://github.com/city96/ComfyUI-GGUF">ComfyUI-GGUF</a> revision 6ea2651. That revision needs the card’s Gemma 4 compatibility patch. Review it and check applicability before installing. Stop if versions differ or the check fails.</li>
+            <li>Put the <a href={transformer}>elix3r Q5_K_M transformer</a> (<code>ltx-2.5-22b-distilled-transformer-Q5_K_M.gguf</code>, 16.88 GB) in <code>models/diffusion_models/</code> for Unet Loader (GGUF) <code>UnetLoaderGGUF</code>. Put the <Link href="/models/ltx25-gemma4-gguf-q5km">projected Q5_K_M encoder</Link> in <code>models/text_encoders/</code> for <code>CLIPLoaderGGUF</code> with type <code>ltxv</code>.</li>
+            <li>Place the <Link href="/models/ltx25-video-vae-conv">convolutional video VAE</Link> and <Link href="/models/ltx25-audio-vae">audio VAE</Link> in <code>models/vae/</code>. Restart with the card’s flags <code>--lowvram --disable-dynamic-vram --preview-method none</code>.</li>
+            <li>Open <a href={encoder + "/tree/main/examples"}>ltx25-gguf-local-smoke.json</a>. Confirm both Q5_K_M filenames and start with one 608 × 352 clip, 49 frames, eight steps, single stage. Keep the prompt and seed fixed.</li>
+          </ol>
         </section>
 
-        <section className="space-y-3">
-          <h2 className="text-xl font-bold">Frequently asked questions</h2>
-          <div className="space-y-2">
-            {faqSchema.mainEntity.map((item) => (
-              <details key={item.name} className="bg-gray-900 rounded-lg p-4 group">
-                <summary className="font-semibold text-white cursor-pointer list-none flex items-center justify-between text-sm">
-                  <span>{item.name}</span>
-                  <span className="text-gray-400 group-open:rotate-180 transition-transform shrink-0 ml-3">▼</span>
-                </summary>
-                <p className="text-gray-300 text-sm mt-3 leading-relaxed">{item.acceptedAnswer.text}</p>
-              </details>
-            ))}
-          </div>
+        <section id="quants">
+          <h2>Other GGUF file choices</h2>
+          <p>The first seven files are Abiray transformers. The last three are elix3r encoders with projection. The <a href={abiray + "/blob/main/video_ltx2_5_i2v_GGUF.json"}>Abiray I2V graph</a> includes an INT8 Gemma loader. Its GGUF transformer does not imply a GGUF encoder.</p>
+          <table className="table-fixed">
+            <thead><tr><th scope="col">File</th><th scope="col" className="w-20">Disk</th></tr></thead>
+            <tbody>{ggufQuants.map(({ file, repo, size, onSite }) => (
+              <tr key={file}>
+                <th scope="row" className="font-mono text-xs">
+                  {onSite ? <Link href={"/models/" + onSite}>{file}</Link> : <a href={hf + repo + "/blob/main/" + file}>{file}</a>}
+                </th>
+                <td className="whitespace-nowrap tabular-nums">{size}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+          <p>For example, Abiray Q3_K_S plus elix3r Q2_K totals 18.61 GB on disk. This smaller pair in the GPU picker is an unverified offload experiment.</p>
         </section>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-          <Link href="/guide/ltx-2-5-comfyui" className="bg-gray-900 rounded-xl px-4 py-3 hover:bg-gray-800 transition-colors group">
-            <p className="text-sm font-medium text-violet-400 group-hover:text-violet-300">LTX 2.5 ComfyUI Setup →</p>
-            <p className="text-xs text-gray-500 mt-0.5">Gated repo access, full file list, install folders</p>
-          </Link>
-          <Link href="/models#ltx25-downloads" className="bg-gray-900 rounded-xl px-4 py-3 hover:bg-gray-800 transition-colors group">
-            <p className="text-sm font-medium text-violet-400 group-hover:text-violet-300">LTX 2.5 Model Downloads →</p>
-            <p className="text-xs text-gray-500 mt-0.5">Every file, grouped by VRAM</p>
-          </Link>
-          <Link href="/guide/vram-requirements" className="bg-gray-900 rounded-xl px-4 py-3 hover:bg-gray-800 transition-colors group">
-            <p className="text-sm font-medium text-violet-400 group-hover:text-violet-300">LTX 2.3 VRAM Requirements →</p>
-            <p className="text-xs text-gray-500 mt-0.5">Fits in 16GB — the older, still-supported model</p>
-          </Link>
-        </div>
+        <section id="int8">
+          <h2>How to use the INT8 I2V JSON</h2>
+          <p>Follow the <Link href="/guide/ltx-2-5-comfyui">ComfyUI installation and folder guide</Link>. Select LTX 2.5 in the <Link href="/workflows#workflow">I2V exporter</Link>. Its JSON uses <Link href="/models/ltx25-distilled-int8">distilled INT8</Link> in UNETLoader and <Link href="/models/ltx25-gemma4-int8">projected Gemma 4 INT8</Link> in CLIPLoader. Both convrot files are ComfyUI-specific. Switching to GGUF requires changing loaders manually.</p>
+          <p>Match the <Link href="/models/ltx25-video-vae">standard video VAE</Link>, audio VAE and <Link href="/models/ltx25-spatial-upscaler-x2">latent 2× upscaler</Link> to the graph. The separate Gemma E2B prompt enhancer is disabled in this export. Use the <Link href="/workflow-checker">workflow checker</Link> to inspect references and <Link href="/models#find">find files by name</Link>. These tools cannot verify local installation or GPU fit.</p>
+        </section>
+
+        <section id="measure">
+          <h2>Measure peak memory on your GPU</h2>
+          <p>Record GPU, driver, RAM, node versions, graph, filenames and offload flags. Start from a fresh process with batch size one. Log idle usage first, then monitor GPU memory and system RAM through text encoding, denoising, upscaling and VAE decode.</p>
+          <p>On NVIDIA, sample with <code>nvidia-smi --query-gpu=timestamp,memory.used --format=csv -lms 200</code>. Report the highest observed MiB, RAM, swap, runtime and any failed stage. Sampling can miss spikes and includes other processes. If memory runs out, reduce frames or resolution and repeat with one change at a time.</p>
+        </section>
+
+        <section id="sources">
+          <h2>Sources and download access</h2>
+          <p>Checked 27 December 2026. Sign in and review each gated repository’s terms separately. Public file listings do not grant a license.</p>
+          <ul className="list-disc pl-5 space-y-2">
+            <li><a href={hf + "Lightricks/LTX-2.5"}>Lightricks model card</a> and <a href={hf + "Lightricks/LTX-2.5/tree/main"}>official files</a> · gated, including VAEs.</li>
+            <li><a href={abiray + "/tree/main"}>Abiray transformer files</a> · public.</li>
+            <li>elix3r <a href={transformer}>transformer</a> and <a href={encoder}>encoder and test report</a> · both gated.</li>
+            <li><a href="https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_ltx2_5_i2v.json">ComfyUI I2V template</a> and <a href="https://github.com/city96/ComfyUI-GGUF/blob/main/nodes.py">GGUF loader definitions</a>.</li>
+          </ul>
+        </section>
+        <section id="faq">
+          <h2>Frequently asked questions</h2>
+          {questions.map(([name, answer]) => (
+            <div key={name}><h3 className="font-semibold text-white">{name}</h3><p>{answer}</p></div>
+          ))}
+        </section>
+        <Link href="/guide/vram-requirements">Compare LTX 2.3 VRAM requirements →</Link>
       </article>
-
       <Footer />
     </main>
   );
