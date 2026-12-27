@@ -14,7 +14,9 @@ function load(
   config = env,
 ) {
   const js = ts.transpileModule(read(file), {
+    fileName: file,
     compilerOptions: {
+      jsx: ts.JsxEmit.ReactJSX,
       target: ts.ScriptTarget.ES2022,
       module: ts.ModuleKind.CommonJS,
       esModuleInterop: true,
@@ -168,6 +170,48 @@ test("balance reads never initialize welcome credits, history and completed medi
     item.video_url,
   );
 });
+test("2.5 GGUF model pages separate manual loaders from the INT8 export", async () => {
+  const { renderToStaticMarkup } = resolve("react-dom/server");
+  const catalog = load("lib/models.ts");
+  const common = {
+    "react/jsx-runtime": resolve("react/jsx-runtime"),
+    "next/link": "a",
+    "@/lib/models": catalog,
+  };
+  const page = load("app/models/[id]/page.tsx", {
+    ...common,
+    "next/navigation": {},
+    "@/components/SetupNotes": load("components/SetupNotes.tsx", common),
+    "@/components/Nav": () => null,
+    "@/components/Footer": () => null,
+    "@/components/EmailSubscribe": () => null,
+    "@/components/CopyFilenameButton": () => null,
+  }).default;
+  const render = async (id) =>
+    renderToStaticMarkup(await page({ params: Promise.resolve({ id }) }));
+  const files = catalog.MODELS.filter(
+    (m) => catalog.familyOf(m) === "2.5" && m.filename.endsWith(".gguf"),
+  );
+  assert.ok(files.length >= 7);
+  for (const { id, filename } of files) {
+    const html = await render(id);
+    const header = html.match(/<header.*?<\/header>/s)[0];
+    assert.match(header, /Manual GGUF setup required/);
+    assert.match(header, /Distilled INT8.*Gemma 4 INT8/);
+    assert.match(header, /ltx-2-5-comfyui/);
+    assert.ok(header.includes(filename.startsWith("gemma")
+      ? "CLIP Loader (GGUF)" : "Unet Loader (GGUF)"));
+    assert.match(html, /Compare the INT8 I2V preset/);
+    assert.doesNotMatch(html, /Compare preset &amp; download JSON|I2V files &amp; export/);
+  }
+  for (const id of ["ltx25-distilled-int8", "ltx25-gemma4-int8"]) {
+    const html = await render(id);
+    assert.doesNotMatch(html, /Manual GGUF setup/);
+    assert.match(html, /Compare preset &amp; download JSON/);
+    assert.match(html, /I2V files &amp; export/);
+  }
+});
+
 for (const family of ["2.3", "2.5"])
   test(
     family +
@@ -180,6 +224,13 @@ for (const family of ["2.3", "2.5"])
       );
       const configured = graph.configure(source, family, "test motion", 3, 73);
       const sub = configured.definitions.subgraphs[0];
+      if (family === "2.5") {
+        assert.ok(sub.nodes.some((n) => n.type === "UNETLoader" &&
+          n.widgets_values[0].includes("distilled-transformer-comfy-int8")));
+        assert.ok(sub.nodes.some((n) => n.type === "CLIPLoader" &&
+          n.widgets_values[0].includes("gemma4-12b-with-proj-ltx-2.5-comfy-int8")));
+        assert.doesNotMatch(JSON.stringify(configured), /gguf/i);
+      }
       const values = configured.nodes.find(
         (n) => n.type === sub.id,
       ).widgets_values;

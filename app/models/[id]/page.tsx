@@ -80,7 +80,7 @@ function loader(model: ModelVariant) {
   }
   return {
     vae: "VAELoader", upscaler: "LatentUpscaleModelLoader", lora: "LoRA loader for this graph",
-    "text-encoder": model.id.includes("gguf") ? "CLIP Loader (GGUF)" : familyOf(model)==="2.5" ? "CLIPLoader (ltxv)" : model.id==="ltx23-text-projection" ? "Split text encoder" : "LTXAVTextEncoderLoader",
+    "text-encoder": model.type === "gguf" ? "CLIP Loader (GGUF)" : familyOf(model)==="2.5" ? "CLIPLoader (ltxv)" : model.id==="ltx23-text-projection" ? "Split text encoder" : "LTXAVTextEncoderLoader",
     "model-patch": "Duration head patch input",
   }[category];
 }
@@ -134,6 +134,7 @@ export default async function ModelDetailPage({
   const model = findModel(id);
   if (!model) notFound();
 
+  const manualGGUF = familyOf(model) === "2.5" && model.type === "gguf";
   const related = relatedModels(model);
   const file = model.hfUrl.includes("/blob/");
 
@@ -314,10 +315,24 @@ export default async function ModelDetailPage({
             <span className="text-gray-500"> + </span>
             <span className="text-violet-300">{model.filename}</span>
           </div>
-          <p><strong>{loader(model)}</strong> · {hints[id] || "Missing from the list? Refresh ComfyUI and reselect the exact filename in the loader."}</p>
+          {manualGGUF ? (
+            <p className="text-amber-200">
+              <strong>Manual GGUF setup required.</strong> Install{" "}
+              <a className="underline" href="https://github.com/city96/ComfyUI-GGUF">ComfyUI-GGUF</a>{" "}
+              and select this {getModelCategory(model) === "text-encoder" ? "text encoder" : "transformer"} in{" "}
+              <strong>{loader(model)}</strong>. The default I2V JSON uses Distilled INT8
+              and Gemma 4 INT8. Its stock loaders cannot load this file.
+            </p>
+          ) : (
+            <p><strong>{loader(model)}</strong> · {hints[id] || "Missing from the list? Refresh ComfyUI and reselect the exact filename in the loader."}</p>
+          )}
           <div className="flex flex-wrap gap-4 text-violet-200 underline">
             <Link href="/workflow-checker">Fix missing files or nodes</Link>
-            <Link href={"/workflows?family="+familyOf(model)+"#workflow"}>Compare preset &amp; download JSON</Link>
+            {manualGGUF ? (
+              <Link href="/guide/ltx-2-5-comfyui">Review GGUF files &amp; install order</Link>
+            ) : (
+              <Link href={"/workflows?family="+familyOf(model)+"#workflow"}>Compare preset &amp; download JSON</Link>
+            )}
             {id==="ltx23-dev-fp8" && <Link href="/models/ltx23-dev-fp8-dash">Compare dash spelling</Link>}
             {id==="ltx23-ic-lora-lipdub" && <Link href="/models/ltx23-ic-lora-dubit">Compare DubIt</Link>}
             {id==="ltx23-spatial-upscaler-x2-11" && <Link href="/models/ltx23-spatial-upscaler">Legacy x2 1.0</Link>}
@@ -419,7 +434,9 @@ export default async function ModelDetailPage({
                 Restart ComfyUI (or refresh the model list from the menu).
               </li>
               <li>
-                Load a compatible workflow — see below.
+                {manualGGUF
+                  ? `Use a workflow with ${loader(model)} and select the exact filename.`
+                  : "Load a compatible workflow — see below."}
               </li>
             </ol>
             {compatibleWorkflows.length > 0 && (

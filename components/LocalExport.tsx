@@ -177,11 +177,19 @@ export default function LocalExport({
         Update ComfyUI. Graph 0.4 · source frontend{" "}
         {input.extra.frontendVersion}. Structure checked only.{" "}
         {family === "2.5"
-          ? "Accept the LTX 2.5 license on Hugging Face. Use UNETLoader and Gemma 4 with projection. The E2B encoder is for prompt enhancement, switched off here."
+          ? "Accept the LTX 2.5 license on Hugging Face. This JSON uses Distilled INT8 (UNETLoader) and projected Gemma 4 INT8 (CLIPLoader). The E2B encoder is for prompt enhancement, switched off here."
           : "Use CheckpointLoaderSimple with the full dev FP8 checkpoint, Gemma 3 and x2 1.1. Prompt enhancement is off."}{" "}
         Check branch dependencies before queuing. Budget for RAM and CPU
         offload, especially at 24 GB or below.
       </p>
+      {family === "2.5" && (
+        <p className="text-sm text-amber-200">
+          Using GGUF? This INT8 export requires manual changes. Install{" "}
+          <a className="underline" href="https://github.com/city96/ComfyUI-GGUF">ComfyUI-GGUF</a>{" "}
+          and use Unet Loader (GGUF) for a GGUF transformer or CLIP Loader (GGUF)
+          for a GGUF text encoder.
+        </p>
+      )}
       <details
         onToggle={(e) => {
           if (e.currentTarget.open) track("dependencies_open", { family });

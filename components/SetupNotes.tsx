@@ -9,7 +9,7 @@ export default function SetupNotes({ model }: { model: ModelVariant }) {
       </h2>
       {newer ? (
         <>
-          {model.id.includes("gguf") && (
+          {model.type === "gguf" && (
             <p>
               Manual alternative · ComfyUI-GGUF loaders required. Q4_K_M with a
               projected Q2_K encoder is an untested offload candidate. Check
@@ -111,7 +111,9 @@ export default function SetupNotes({ model }: { model: ModelVariant }) {
       </p>
       <div className="flex flex-wrap text-violet-300 gap-4">
         <Link href={"/workflows?family=" + familyOf(model) + "#workflow"}>
-          I2V files & export →
+          {newer && model.type === "gguf"
+            ? "Compare the INT8 I2V preset →"
+            : "I2V files & export →"}
         </Link>
         <a href="/workflow-checker">Check JSON →</a>
         <Link href="/resources/showcase">Audio example plan →</Link>
