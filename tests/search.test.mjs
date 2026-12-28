@@ -5,7 +5,8 @@ import ts from "typescript";
 import { MODELS } from "../lib/models.ts";
 import { cards, diagnose } from "../lib/local-help.ts";
 import { pages } from "../scripts/public-pages.mjs";
-import { track } from "../lib/events.ts";
+import * as analytics from "../lib/events.ts";
+const { track } = analytics;
 
 test("desktop memory variants remain selectable and laptop guesses stay out", () => {
   assert.deepEqual(
@@ -98,7 +99,7 @@ test("consent, route transitions, single source event and double-click suppressi
   const location = new URL("https://ltxworkflow.com/models?private=value");
   const window = new EventTarget(),
     localStorage = { getItem: () => (consent ? "yes" : "no") };
-  Object.assign(globalThis, { window, localStorage, location });
+  Object.assign(globalThis, { window, localStorage, location, document });
   try {
     const js = ts.transpileModule(
       readFileSync("components/Metrics.tsx", "utf8"),
@@ -114,11 +115,11 @@ test("consent, route transitions, single source event and double-click suppressi
     const dependencies = {
       "react/jsx-runtime": { jsx: () => null, jsxs: () => null },
       "next/navigation": { usePathname: () => location.pathname },
-      "@/lib/events": { track },
+      "@/lib/events": analytics,
       react: {
         useRef: () => last,
         useEffect: (cb) => effects.push(cb),
-        useState: () => [consent, () => {}],
+        useSyncExternalStore: (_, snapshot) => snapshot(),
       },
     };
     new Function("exports", "require", "document", "Element", js)(
@@ -142,6 +143,12 @@ test("consent, route transitions, single source event and double-click suppressi
       render(path);
     assert.equal(scripts.filter((s) => s.id === "ltx-ga").length, 1);
     assert.equal(listeners.size, 1);
+    const configs = window.dataLayer.filter((args) => args[0] === "config");
+    assert.equal(configs.length, 1);
+    assert.equal(configs[0][1], "G-JM08TXQFMM");
+    assert.equal(configs[0][2].send_page_view, false);
+    assert.equal(scripts.find((s) => s.id === "ltx-ga").src,
+      "https://www.googletagmanager.com/gtag/js?id=" + configs[0][1]);
     for (let i = 0; i < 2; i++) {
       listeners.forEach((fn) => fn({ target: new Anchor() }));
       track("setup_selected", { vram: 16 });
@@ -163,7 +170,7 @@ test("consent, route transitions, single source event and double-click suppressi
     );
     assert.ok(!JSON.stringify(window.dataLayer).includes("private"));
   } finally {
-    for (const key of ["window", "location", "localStorage"])
+    for (const key of ["window", "location", "localStorage", "document"])
       delete globalThis[key];
   }
 });

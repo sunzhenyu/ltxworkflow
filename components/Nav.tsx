@@ -1,3 +1,4 @@
+import AnalyticsChoice from "./AnalyticsChoice";
 import Logo from "@/components/Logo";
 import NavClient, { type NavLink } from "@/components/NavClient";
 
@@ -29,5 +30,10 @@ export default function Nav({ activeHref }: { activeHref?: string }) {
   // Logo import kept so layout-shared assets resolve at build time even though
   // it's used inside NavClient.
   void Logo;
-  return <NavClient links={links} activeHref={activeHref} />;
+  return (
+    <div>
+      <NavClient links={links} activeHref={activeHref} />
+      <AnalyticsChoice />
+    </div>
+  );
 }

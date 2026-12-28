@@ -376,6 +376,7 @@ test("aggregate conversion events are opt-in, de-duplicated and omit local keys"
   Object.assign(globalThis, {
     location,
     localStorage,
+    document: { cookie: "" },
     window: { gtag: (...args) => events.push(args) },
   });
   try {
@@ -388,7 +389,7 @@ test("aggregate conversion events are opt-in, de-duplicated and omit local keys"
       track("credits_received", { kind: "pack" }, "private-ref");
     assert.deepEqual(events, [["event", "credits_received", { kind: "pack" }]]);
   } finally {
-    for (const name of ["location", "localStorage", "window"])
+    for (const name of ["location", "localStorage", "window", "document"])
       delete globalThis[name];
   }
 });
@@ -2622,5 +2623,58 @@ test("LTX 2.5 VRAM guide renders tier links and the same FAQ in HTML and JSON-LD
   for (const { name, acceptedAnswer } of faq.mainEntity) {
     assert.ok(body.includes(name));
     assert.ok(body.includes(acceptedAnswer.text));
+  }
+});
+
+test("analytics respects prior choices, blocked storage and revocation across tabs", () => {
+  const { analyticsPreference, subscribeAnalytics, chooseAnalytics, track, measurementId } =
+    load("lib/events.ts");
+  let saved = null;
+  const sent = [];
+  const window = Object.assign(new EventTarget(), {
+    gtag: (...args) => sent.push(args),
+  });
+  const document = { cookie: "", getElementById: () => ({}) };
+  const location = { hostname: "ltxworkflow.com" };
+  const localStorage = {
+    getItem: () => saved,
+    setItem: (_, value) => { saved = value; },
+  };
+  Object.assign(globalThis, { window, document, location, localStorage });
+  const unsubscribe = subscribeAnalytics(() => {});
+  try {
+    assert.equal(analyticsPreference(), "unset");
+    track("export_click");
+    chooseAnalytics("no");
+    assert.equal(analyticsPreference(), "no");
+    track("model_source_click");
+    assert.deepEqual(sent, []);
+    chooseAnalytics("yes");
+    for (let i = 0; i < 2; i++) {
+      track("model_source_click", { model_id: "test" });
+      track("export_click", { family: "2.5" });
+      track("json_prepared", { family: "2.5" });
+    }
+    assert.deepEqual(sent.map((e) => e[1]), [
+      "model_source_click", "export_click", "json_prepared",
+    ]);
+    saved = "no";
+    window.dispatchEvent(Object.assign(new Event("storage"), { key: "ltx-analytics" }));
+    assert.equal(window["ga-disable-" + measurementId], true);
+    track("page_view");
+    saved = null;
+    assert.equal(analyticsPreference(), "no");
+    saved = "yes";
+    localStorage.setItem = () => { throw Error("quota"); };
+    chooseAnalytics("no");
+    assert.equal(analyticsPreference(), "no");
+    localStorage.getItem = () => { throw Error("blocked"); };
+    assert.equal(analyticsPreference(), null);
+    track("page_view");
+    assert.equal(sent.length, 3);
+  } finally {
+    unsubscribe();
+    for (const key of ["window", "document", "location", "localStorage"])
+      delete globalThis[key];
   }
 });

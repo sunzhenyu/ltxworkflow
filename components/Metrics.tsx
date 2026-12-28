@@ -1,15 +1,14 @@
 "use client";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import { track } from "@/lib/events";
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { analyticsPreference, chooseAnalytics, measurementId, subscribeAnalytics, track } from "@/lib/events";
 export default function Metrics() {
   const pathname = usePathname();
   const lastPath = useRef("");
-  const [available, setAvailable] = useState(false);
-  const [allowed, setAllowed] = useState(false);
+  const preference = useSyncExternalStore(subscribeAnalytics, analyticsPreference, () => null);
+  const allowed = preference === "yes";
   useEffect(() => {
     if (location.hostname !== "ltxworkflow.com") return;
-    queueMicrotask(() => setAvailable(true));
     // Keep existing ad placements on public reading pages only.
     if (/^\/(models|guide|blog)(\/|$)/.test(location.pathname)) {
       const ads = document.createElement("script");
@@ -19,10 +18,6 @@ export default function Metrics() {
         "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-3423484889158695";
       document.head.append(ads);
     }
-    try {
-      if (localStorage.getItem("ltx-analytics") === "yes")
-        queueMicrotask(() => setAllowed(true));
-    } catch {}
   }, []);
   useEffect(() => {
     if (!allowed || location.hostname !== "ltxworkflow.com") return;
@@ -42,13 +37,13 @@ export default function Metrics() {
         page_location: location.origin + location.pathname,
         page_referrer: "",
       });
-      w.gtag("config", "G-JM08TXQFMM", {
+      w.gtag("config", measurementId, {
         send_page_view: false,
       });
 
       const script = document.createElement("script");
       script.id = "ltx-ga";
-      script.src = "https://www.googletagmanager.com/gtag/js?id=G-JM08TXQFMM";
+      script.src = `https://www.googletagmanager.com/gtag/js?id=${measurementId}`;
       document.head.append(script);
     }
     window.dispatchEvent(new Event("ltx-metrics-ready"));
@@ -85,20 +80,14 @@ export default function Metrics() {
     w.gtag?.("set", { page_location });
     track("page_view", { page_location });
   }, [allowed, pathname]);
-  if (!available) return null;
+  if (!preference) return null;
   return (
-    <div className="text-center p-4 text-xs text-gray-400">
+    <div className="text-center p-4 text-sm text-gray-300">
       <button
+        className="cursor-pointer underline underline-offset-4 py-2"
         onClick={() => {
-          try {
-            localStorage.setItem("ltx-analytics", allowed ? "no" : "yes");
-            document.cookie =
-              "ltx-metrics=" +
-              (allowed ? "no" : "yes") +
-              "; Path=/; Secure; SameSite=Lax; Max-Age=31536000";
-            if (allowed) location.reload();
-            else setAllowed(true);
-          } catch {}
+          chooseAnalytics(allowed ? "no" : "yes");
+          if (allowed) location.reload();
         }}
       >
         {allowed ? "Disable analytics" : "Allow usage analytics"}
