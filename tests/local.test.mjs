@@ -2678,3 +2678,212 @@ test("analytics respects prior choices, blocked storage and revocation across ta
       delete globalThis[key];
   }
 });
+
+test("LTX 2.5 & 2.3 workflows classify required vs switched-off prompt-enhance models and compare lists accurately", () => {
+  const { renderToStaticMarkup } = resolve("react-dom/server");
+  const catalog = load("lib/models.ts");
+  const reportMod = load("components/GraphReport.tsx", {
+    react: resolve("react"),
+    "react/jsx-runtime": resolve("react/jsx-runtime"),
+    "@/lib/models": catalog,
+    "@/lib/local-graph": graph,
+    "@/lib/events": { track: () => {} },
+  });
+
+  const raw25 = JSON.parse(read("public/example_workflows/ltx25.json"));
+  const configured25 = graph.configure(raw25, "2.5", graph.examplePrompt, 5, 42);
+  const requiredNames25 = [
+    "ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+    "ltx-2.5-video-vae-bf16.safetensors",
+    "ltx-2.5-audio-vae-bf16.safetensors",
+    "gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+    "ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
+  ];
+  const e2bName = "gemma4_e2b_it_int8_convrot.safetensors";
+
+  for (const sample of [raw25, configured25]) {
+    const r = graph.inspectGraph(sample);
+    assert.equal(r.requiredFiles.length, 5);
+    assert.equal(r.optionalFiles.length, 1);
+    assert.deepEqual(
+      r.files.slice(0, 5).map((f) => f.name).sort(),
+      [...requiredNames25].sort(),
+    );
+    assert.equal(r.files[5].name, e2bName);
+    assert.equal(r.files[5].required, false);
+    assert.equal(r.files[5].status, "switched_off");
+    assert.match(r.files[5].reason, /ComfySwitchNode.*switch = false/);
+  }
+
+  // Compare list with 5 required files (including relative paths) reports all required matched
+  const inv25 = [
+    "models/diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+    "models/vae/ltx-2.5-video-vae-bf16.safetensors",
+    "ltx-2.5-audio-vae-bf16.safetensors",
+    "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+    "ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
+  ].join("\n");
+  const compared25 = graph.inspectGraph(configured25, inv25);
+  assert.equal(compared25.summary.inventoryProvided, true);
+  assert.equal(compared25.summary.required, 5);
+  assert.equal(compared25.summary.requiredListed, 5);
+  assert.equal(compared25.summary.requiredMissing, 0);
+  assert.equal(compared25.summary.optional, 1);
+  assert.equal(compared25.summary.optionalListed, 0);
+  const html = renderToStaticMarkup(reportMod.GraphReport({ report: compared25 }));
+  assert.match(html, /All 5 required files matched your list\./);
+  assert.match(html, /Not required while inactive/);
+  assert.doesNotMatch(html, /Absent from your list/);
+
+  // Enabling prompt enhance flips E2B back to required/active
+  const enabled25 = structuredClone(configured25);
+  const sub25 = enabled25.definitions.subgraphs[0];
+  const outer25 = enabled25.nodes.find((n) => n.type === sub25.id);
+  outer25.widgets_values[1] = true;
+  sub25.nodes.find((n) => n.title === "Boolean (Enable Prompt Enhance)").widgets_values[0] = true;
+  const rEnabled = graph.inspectGraph(enabled25, inv25);
+  assert.equal(rEnabled.requiredFiles.length, 6);
+  assert.equal(rEnabled.optionalFiles.length, 0);
+  assert.equal(rEnabled.summary.requiredMissing, 1);
+
+  // LTX 2.3 preset separates switched-off abliterated LoRA; original 2.3 records bypassed GemmaAPITextEncode
+  const raw23 = JSON.parse(read("public/example_workflows/ltx23.json"));
+  const r23 = graph.inspectGraph(raw23);
+  assert.equal(r23.requiredFiles.length, 4);
+  assert.equal(r23.optionalFiles.length, 1);
+  assert.equal(
+    r23.optionalFiles[0].name,
+    "gemma-3-12b-it-abliterated_lora_rank64_bf16.safetensors",
+  );
+  assert.equal(r23.optionalFiles[0].status, "switched_off");
+
+  const orig23 = JSON.parse(
+    read("public/example_workflows/LTX-2.3_T2V_I2V_Single_Stage_Distilled_Full.json"),
+  );
+  const rOrig23 = graph.inspectGraph(orig23);
+  assert.ok(
+    rOrig23.inactiveNodes.some(
+      (n) => n.node === "GemmaAPITextEncode" && n.status === "bypassed",
+    ),
+  );
+});
+
+test("muted (mode 2), bypassed (mode 4), subgraph mode, shared active/muted files and GGUF loaders", () => {
+  const uiGraph = {
+    nodes: [
+      { id: 1, type: "UNETLoader", mode: 0, widgets_values: ["ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors", "default"] },
+      { id: 2, type: "LoraLoaderModelOnly", mode: 2, widgets_values: ["muted-lora.safetensors", 0.5] },
+      { id: 3, type: "LoraLoaderModelOnly", mode: 4, widgets_values: ["bypassed-lora.safetensors", 0.5] },
+      // Same file referenced by muted node AND active node -> must remain required/active
+      { id: 4, type: "VAELoader", mode: 2, widgets_values: ["ltx-2.5-video-vae-bf16.safetensors"] },
+      { id: 5, type: "VAELoader", mode: 0, widgets_values: ["ltx-2.5-video-vae-bf16.safetensors"] },
+      { id: 6, type: "sub-muted", mode: 2, widgets_values: [] },
+    ],
+    definitions: {
+      subgraphs: [
+        {
+          id: "sub-muted",
+          nodes: [
+            { id: 10, type: "CLIPLoader", mode: 0, widgets_values: ["sub-clip.safetensors", "ltxv"] },
+          ],
+          links: [],
+        },
+      ],
+    },
+  };
+  const r = graph.inspectGraph(uiGraph);
+  assert.deepEqual(
+    r.requiredFiles.map((f) => f.name),
+    [
+      "ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+      "ltx-2.5-video-vae-bf16.safetensors",
+    ],
+  );
+  const optByName = new Map(r.optionalFiles.map((f) => [f.name, f]));
+  assert.equal(optByName.get("muted-lora.safetensors")?.status, "muted");
+  assert.equal(optByName.get("bypassed-lora.safetensors")?.status, "bypassed");
+  assert.equal(optByName.get("sub-clip.safetensors")?.status, "muted");
+  assert.match(optByName.get("sub-clip.safetensors")?.reason ?? "", /Subgraph.*mode 2/);
+
+  // Fully active GGUF graph resolves expected folders and emits ComfyUI-GGUF reminder without stock-loader mismatch
+  const ggufActive = {
+    nodes: [
+      { id: 1, type: "UnetLoaderGGUF", mode: 0, widgets_values: ["LTX-2.5-Distilled-Q4_K_M.gguf"] },
+      { id: 2, type: "CLIPLoaderGGUF", mode: 0, widgets_values: ["gemma4-12b-with-proj-ltx-2.5-Q5_K_M.gguf", "ltxv"] },
+      { id: 3, type: "VAELoader", mode: 0, widgets_values: ["ltx-2.5-video-vae-conv-bf16.safetensors"] },
+      { id: 4, type: "ModelPatchLoader", mode: 0, widgets_values: ["ltx-2.5-duration-head-bf16.safetensors"] },
+    ],
+  };
+  const rGguf = graph.inspectGraph(ggufActive);
+  assert.equal(rGguf.requiredFiles.length, 4);
+  assert.equal(rGguf.optionalFiles.length, 0);
+  const dirByName = new Map(rGguf.files.map((f) => [f.name, f.dir]));
+  assert.equal(dirByName.get("LTX-2.5-Distilled-Q4_K_M.gguf"), "diffusion_models");
+  assert.equal(dirByName.get("gemma4-12b-with-proj-ltx-2.5-Q5_K_M.gguf"), "text_encoders");
+  assert.equal(dirByName.get("ltx-2.5-video-vae-conv-bf16.safetensors"), "vae");
+  assert.equal(dirByName.get("ltx-2.5-duration-head-bf16.safetensors"), "model_patches");
+  assert.ok(rGguf.warnings.some((w) => w.includes("ComfyUI-GGUF")));
+  assert.ok(!rGguf.warnings.some((w) => w.includes("stock loader node")));
+
+  // GGUF inside stock UNETLoader emits mismatch warning; API ComfySwitchNode detects switched-off branch
+  const ggufStockMismatch = {
+    prompt: {
+      1: { class_type: "UNETLoader", inputs: { unet_name: "LTX-2.5-Distilled-Q4_K_M.gguf" } },
+      2: { class_type: "CLIPLoader", inputs: { clip_name: "gemma4_e2b_it_int8_convrot.safetensors" } },
+      3: { class_type: "TextGenerateLTX2Prompt", inputs: { clip: ["2", 0] } },
+      4: { class_type: "PrimitiveBoolean", inputs: { value: false } },
+      5: { class_type: "ComfySwitchNode", inputs: { switch: ["4", 0], on_true: ["3", 0], on_false: "raw prompt" } },
+      6: { class_type: "CLIPTextEncode", inputs: { text: ["5", 0] } },
+    },
+  };
+  const rMismatch = graph.inspectGraph(ggufStockMismatch);
+  assert.equal(rMismatch.requiredFiles.length, 1);
+  assert.equal(rMismatch.optionalFiles.length, 1);
+  assert.equal(rMismatch.optionalFiles[0].name, "gemma4_e2b_it_int8_convrot.safetensors");
+  assert.equal(rMismatch.optionalFiles[0].status, "switched_off");
+  assert.ok(rMismatch.warnings.some((w) => w.includes("stock loader node")));
+});
+
+test("/workflow-checker renders GEO guidance, internal links and 1:1 matching FAQPage JSON-LD", () => {
+  const { renderToStaticMarkup } = resolve("react-dom/server");
+  const pageMod = load("app/workflow-checker/page.tsx", {
+    "react/jsx-runtime": resolve("react/jsx-runtime"),
+    "next/link": "a",
+    "@/components/Nav": () => null,
+    "@/components/Footer": () => null,
+    "@/components/ErrorHelp": () => null,
+    "./Checker": () => null,
+  });
+  const html = renderToStaticMarkup(pageMod.default());
+  const article = html.match(/<article.*?<\/article>/s)[0];
+  for (const link of [
+    "/models",
+    "/guide/ltx-2-5-comfyui",
+    "/guide/ltx-2-5-vram-requirements",
+    "/models/ltx25-distilled-gguf-q4km",
+    "/workflows",
+  ]) {
+    assert.ok(article.includes('href="' + link + '"'), "Missing link " + link);
+  }
+  for (const term of [
+    "UNETLoader",
+    "CLIPLoader",
+    "UnetLoaderGGUF",
+    "CLIPLoaderGGUF",
+    "ltxv",
+    "Gemma 4",
+    "Gemma 3",
+    "gemma4_e2b_it_int8_convrot.safetensors",
+  ]) {
+    assert.ok(article.includes(term), "Missing term " + term);
+  }
+  const faq = JSON.parse(
+    html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1],
+  );
+  assert.equal(faq["@type"], "FAQPage");
+  assert.equal(faq.mainEntity.length, 5);
+  for (const { name, acceptedAnswer } of faq.mainEntity) {
+    assert.ok(article.includes(name), "Missing FAQ question: " + name);
+    assert.ok(article.includes(acceptedAnswer.text), "Missing FAQ answer: " + acceptedAnswer.text);
+  }
+});
