@@ -329,7 +329,10 @@ export default async function ModelDetailPage({
           <div className="flex flex-wrap gap-4 text-violet-200 underline">
             <Link href="/workflow-checker">Fix missing files or nodes</Link>
             {manualGGUF ? (
-              <Link href="/guide/ltx-2-5-comfyui">Review GGUF files &amp; install order</Link>
+              <>
+                <Link href="/guide/ltx-2-5-gguf-comfyui">How to load LTX 2.5 GGUF in ComfyUI</Link>
+                <Link href="/guide/ltx-2-5-comfyui">Review GGUF files &amp; install order</Link>
+              </>
             ) : (
               <Link href={"/workflows?family="+familyOf(model)+"#workflow"}>Compare preset &amp; download JSON</Link>
             )}
@@ -457,7 +460,16 @@ export default async function ModelDetailPage({
             {familyOf(model) === "2.5" && (
               <div className="pt-3 border-t border-gray-800">
                 <p className="text-gray-400">
-                  See the{" "}
+                  {manualGGUF && (
+                    <>
+                      Follow the{" "}
+                      <Link href="/guide/ltx-2-5-gguf-comfyui" className="text-violet-400 hover:text-violet-300 underline">
+                        LTX 2.5 GGUF ComfyUI loader guide
+                      </Link>{" "}
+                      for step-by-step node swaps, or see the{" "}
+                    </>
+                  )}
+                  {!manualGGUF && "See the "}
                   <Link href="/guide/ltx-2-5-comfyui" className="text-violet-400 hover:text-violet-300 underline">
                     LTX 2.5 ComfyUI setup guide
                   </Link>{" "}

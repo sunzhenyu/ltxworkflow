@@ -275,6 +275,10 @@ pip install -r requirements.txt`}
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <Link href="/guide/ltx-2-5-gguf-comfyui" className="bg-gray-900 rounded-xl px-4 py-3 hover:bg-gray-800 transition-colors group">
+          <p className="text-sm font-medium text-violet-400 group-hover:text-violet-300">How to Load LTX 2.5 GGUF in ComfyUI →</p>
+          <p className="text-xs text-gray-500 mt-0.5">ComfyUI-GGUF install, node swaps, Gemma 4 patch &amp; fixes</p>
+        </Link>
         <Link href="/guide/ltx-2-5-vram-requirements" className="bg-gray-900 rounded-xl px-4 py-3 hover:bg-gray-800 transition-colors group">
           <p className="text-sm font-medium text-violet-400 group-hover:text-violet-300">LTX 2.5 VRAM Requirements →</p>
           <p className="text-xs text-gray-500 mt-0.5">16–48 GB planning, GGUF evidence and file sizes</p>

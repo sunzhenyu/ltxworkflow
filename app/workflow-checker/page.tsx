@@ -154,6 +154,10 @@ export default function Page() {
                   for the transformer and <code>CLIPLoaderGGUF</code> with{" "}
                   <code>type: ltxv</code> for a projected Gemma 4 GGUF encoder.
                   See the{" "}
+                  <Link href="/guide/ltx-2-5-gguf-comfyui">
+                    LTX 2.5 GGUF ComfyUI guide
+                  </Link>
+                  ,{" "}
                   <Link href="/guide/ltx-2-5-comfyui">
                     LTX 2.5 ComfyUI setup guide
                   </Link>{" "}
@@ -161,7 +165,7 @@ export default function Page() {
                   <Link href="/guide/ltx-2-5-vram-requirements">
                     LTX 2.5 VRAM requirements
                   </Link>{" "}
-                  for repository access and tested loader notes.
+                  for step-by-step loader swaps, repository access and tested loader notes.
                 </p>
               </div>
               <div>
@@ -246,6 +250,17 @@ export default function Page() {
               </p>
               <p className="text-xs text-gray-400 mt-1">
                 16–48 GB starting setups, disk totals and manual GGUF notes.
+              </p>
+            </Link>
+            <Link
+              href="/guide/ltx-2-5-gguf-comfyui"
+              className="bg-gray-900 rounded-xl p-4 no-underline hover:bg-gray-800 transition-colors"
+            >
+              <p className="font-semibold text-violet-300">
+                Load LTX 2.5 GGUF in ComfyUI →
+              </p>
+              <p className="text-xs text-gray-400 mt-1">
+                Install ComfyUI-GGUF, swap loaders, check gated VAEs &amp; fix errors.
               </p>
             </Link>
             <Link

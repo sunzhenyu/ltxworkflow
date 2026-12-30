@@ -199,6 +199,7 @@ test("2.5 GGUF model pages separate manual loaders from the INT8 export", async 
     assert.match(header, /Manual GGUF setup required/);
     assert.match(header, /Distilled INT8.*Gemma 4 INT8/);
     assert.match(header, /ltx-2-5-comfyui/);
+    assert.match(header, /ltx-2-5-gguf-comfyui/);
     assert.ok(header.includes(filename.startsWith("gemma")
       ? "CLIP Loader (GGUF)" : "Unet Loader (GGUF)"));
     assert.match(html, /Compare the INT8 I2V preset/);
@@ -2859,6 +2860,7 @@ test("/workflow-checker renders GEO guidance, internal links and 1:1 matching FA
   for (const link of [
     "/models",
     "/guide/ltx-2-5-comfyui",
+    "/guide/ltx-2-5-gguf-comfyui",
     "/guide/ltx-2-5-vram-requirements",
     "/models/ltx25-distilled-gguf-q4km",
     "/workflows",
@@ -2886,4 +2888,114 @@ test("/workflow-checker renders GEO guidance, internal links and 1:1 matching FA
     assert.ok(article.includes(name), "Missing FAQ question: " + name);
     assert.ok(article.includes(acceptedAnswer.text), "Missing FAQ answer: " + acceptedAnswer.text);
   }
+});
+
+test("/guide/ltx-2-5-gguf-comfyui renders loaders, folders, access, sources, 1:1 FAQ/HowTo JSON-LD and sitemap entry", async () => {
+  const { renderToStaticMarkup } = resolve("react-dom/server");
+  const catalog = load("lib/models.ts");
+  const common = {
+    "react/jsx-runtime": resolve("react/jsx-runtime"),
+    "next/link": "a",
+    "@/lib/models": catalog,
+    "@/components/Nav": () => null,
+    "@/components/Footer": () => null,
+  };
+  const ggufGuide = load("app/guide/ltx-2-5-gguf-comfyui/page.tsx", common);
+  const html = renderToStaticMarkup(ggufGuide.default());
+  const article = html.match(/<article.*?<\/article>/s)[0];
+
+  assert.equal(
+    ggufGuide.metadata.alternates.canonical,
+    "https://ltxworkflow.com/guide/ltx-2-5-gguf-comfyui",
+  );
+
+  for (const term of [
+    "UnetLoaderGGUF",
+    "Unet Loader (GGUF)",
+    "CLIPLoaderGGUF",
+    "ltxv",
+    "UNETLoader",
+    "CLIPLoader",
+    "VAELoader",
+    "ComfyUI/models/diffusion_models/",
+    "ComfyUI/models/text_encoders/",
+    "ComfyUI/models/vae/",
+    "ComfyUI/models/latent_upscale_models/",
+    "Lightricks/LTX-2.5",
+    "Agree and Access",
+    "401",
+    "LTX-2.5-Distilled-Q4_K_M.gguf",
+    "gemma4-12b-with-proj-ltx-2.5-Q5_K_M.gguf",
+    "ltx-2.5-video-vae-bf16.safetensors",
+    "ltx-2.5-audio-vae-bf16.safetensors",
+    "ltx-2.5-22b-distilled-lora-450-bf16.safetensors",
+  ]) {
+    assert.ok(article.includes(term), "Missing term: " + term);
+  }
+
+  for (const href of [
+    "https://github.com/city96/ComfyUI-GGUF",
+    "https://huggingface.co/Lightricks/LTX-2.5",
+    "https://huggingface.co/Abiray/LTX-2.5-Distilled-GGUF",
+    "https://huggingface.co/elix3r/gemma4-12b-with-proj-ltx-2.5-GGUF",
+    "https://huggingface.co/elix3r/LTX-2.5-22b-distilled-GGUF",
+    "/workflow-checker",
+    "/workflows",
+    "/models",
+    "/guide/ltx-2-5-comfyui",
+    "/guide/ltx-2-5-vram-requirements",
+  ]) {
+    assert.ok(article.includes('href="' + href + '"'), "Missing href: " + href);
+  }
+
+  const ldScripts = [
+    ...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs),
+  ].map((m) => JSON.parse(m[1]));
+  const howTo = ldScripts.find((s) => s["@type"] === "HowTo");
+  const faq = ldScripts.find((s) => s["@type"] === "FAQPage");
+  assert.ok(howTo, "Missing HowTo JSON-LD");
+  assert.equal(howTo.url, "https://ltxworkflow.com/guide/ltx-2-5-gguf-comfyui");
+  assert.ok(Array.isArray(howTo.step) && howTo.step.length >= 4);
+  assert.ok(faq, "Missing FAQPage JSON-LD");
+  assert.equal(faq.mainEntity.length, 5);
+  const decodeHtml = (s) =>
+    s
+      .replaceAll("&#x27;", "'")
+      .replaceAll("&quot;", '"')
+      .replaceAll("&amp;", "&");
+  const visibleArticle = decodeHtml(article);
+  for (const { name, acceptedAnswer } of faq.mainEntity) {
+    assert.ok(
+      visibleArticle.includes(name),
+      "Missing visible FAQ question: " + name,
+    );
+    assert.ok(
+      visibleArticle.includes(acceptedAnswer.text),
+      "Missing visible FAQ answer: " + acceptedAnswer.text,
+    );
+  }
+
+  // Verify /guide/ltx-2-5-comfyui links to the new GGUF guide
+  const setupGuide = load("app/guide/ltx-2-5-comfyui/page.tsx", common);
+  const setupHtml = renderToStaticMarkup(setupGuide.default());
+  assert.ok(setupHtml.includes('href="/guide/ltx-2-5-gguf-comfyui"'));
+
+  // Verify app/sitemap.ts includes /guide/ltx-2-5-gguf-comfyui
+  const publicPages = JSON.parse(read("lib/public-pages.json"));
+  assert.ok(publicPages.includes("/guide/ltx-2-5-gguf-comfyui"));
+  const sitemapMod = load("app/sitemap.ts", {
+    "@/lib/public-pages.json": publicPages,
+    "@/lib/models": catalog,
+    "@/lib/supabase/server": {
+      createClient: async () => {
+        throw new Error("offline");
+      },
+    },
+  });
+  const entries = await sitemapMod.default();
+  assert.ok(
+    entries.some(
+      (e) => e.url === "https://ltxworkflow.com/guide/ltx-2-5-gguf-comfyui",
+    ),
+  );
 });
