@@ -2983,9 +2983,11 @@ test("/guide/ltx-2-5-gguf-comfyui renders loaders, folders, access, sources, 1:1
   // Verify app/sitemap.ts includes /guide/ltx-2-5-gguf-comfyui
   const publicPages = JSON.parse(read("lib/public-pages.json"));
   assert.ok(publicPages.includes("/guide/ltx-2-5-gguf-comfyui"));
+  const staticResources = load("lib/static-resources.ts");
   const sitemapMod = load("app/sitemap.ts", {
     "@/lib/public-pages.json": publicPages,
     "@/lib/models": catalog,
+    "@/lib/static-resources": staticResources,
     "@/lib/supabase/server": {
       createClient: async () => {
         throw new Error("offline");
@@ -3124,8 +3126,20 @@ test("new LTX 2.5 IC-LoRAs, Unsloth GGUF quants, /resources copy and sitemap cov
   }
 
   // Verify /resources and /resources/tutorials metadata & H1 cover LTX 2.5 & LTX 2.3
-  const resourcesPage = load("app/resources/page.tsx", common);
-  const resourcesHtml = renderToStaticMarkup(resourcesPage.default());
+  const staticResources = load("lib/static-resources.ts");
+  const resourcesLib = load("lib/resources.ts", {
+    "@/lib/static-resources": staticResources,
+    "@/lib/supabase/server": {
+      createClient: async () => {
+        throw new Error("offline");
+      },
+    },
+  });
+  const resourcesPage = load("app/resources/page.tsx", {
+    ...common,
+    "@/lib/resources": resourcesLib,
+  });
+  const resourcesHtml = renderToStaticMarkup(await resourcesPage.default());
   assert.match(resourcesPage.metadata.title, /LTX 2\.5 & LTX 2\.3 Resources/);
   assert.match(resourcesPage.metadata.description, /LTX 2\.5/);
   assert.match(resourcesHtml, /<h1[^>]*>LTX 2\.5 &amp; LTX 2\.3 Resources<\/h1>/);
@@ -3137,9 +3151,6 @@ test("new LTX 2.5 IC-LoRAs, Unsloth GGUF quants, /resources copy and sitemap cov
   assert.match(tutorialsPage.metadata.title, /LTX 2\.5 & LTX 2\.3/);
   assert.match(tutorialsPage.metadata.description, /LTX 2\.5/);
 
-  const resourcesLib = load("lib/resources.ts", {
-    "@/lib/supabase/server": { createClient: async () => ({}) },
-  });
   assert.match(resourcesLib.sectionMeta.tutorials.description, /LTX 2\.5/);
   assert.match(resourcesLib.sectionMeta.tools.description, /LTX 2\.5/);
 
@@ -3148,6 +3159,7 @@ test("new LTX 2.5 IC-LoRAs, Unsloth GGUF quants, /resources copy and sitemap cov
   const sitemapMod = load("app/sitemap.ts", {
     "@/lib/public-pages.json": publicPages,
     "@/lib/models": catalog,
+    "@/lib/static-resources": staticResources,
     "@/lib/supabase/server": {
       createClient: async () => {
         throw new Error("offline");
@@ -3162,6 +3174,336 @@ test("new LTX 2.5 IC-LoRAs, Unsloth GGUF quants, /resources copy and sitemap cov
     assert.ok(
       sitemapUrls.has(`https://ltxworkflow.com/models/${id}`),
       "Sitemap missing /models/" + id,
+    );
+  }
+});
+
+test("hybrid static + Supabase resource merge, pagination, fallback, and LTX 2.5 tutorials", async () => {
+  const { renderToStaticMarkup } = resolve("react-dom/server");
+  const catalog = load("lib/models.ts");
+  const modelIds = new Set(catalog.MODELS.map((m) => m.id));
+  const staticResources = load("lib/static-resources.ts");
+
+  // 1. Pure merge + deduplication + cross-page pagination tests
+  const makeItem = (slug, created_at, overrides = {}) => ({
+    id: slug,
+    slug,
+    title: "Title " + slug,
+    excerpt: "Excerpt " + slug,
+    content: "Body " + slug,
+    tags: ["ltx-2.5"],
+    author_name: "ltx workflow",
+    source_url: null,
+    source_title: null,
+    source_published_at: null,
+    video_url: null,
+    created_at,
+    is_published: true,
+    seo_title: null,
+    seo_description: null,
+    ...overrides,
+  });
+
+  const offlineResources = load("lib/resources.ts", {
+    "@/lib/static-resources": staticResources,
+    "@/lib/supabase/server": {
+      createClient: async () => {
+        throw new Error("Supabase unavailable");
+      },
+    },
+  });
+
+  const staticSample = [
+    makeItem("static-newest", "2026-12-31T10:00:00.000Z", { title: "Static Newest" }),
+    makeItem("shared-slug", "2026-12-20T10:00:00.000Z", { title: "Static Override Wins" }),
+    makeItem("draft-static", "2026-12-31T12:00:00.000Z", { is_published: false }),
+  ];
+  const remoteSample = Array.from({ length: 26 }, (_, i) => {
+    const day = String(26 - i).padStart(2, "0");
+    return makeItem(
+      i === 5 ? "shared-slug" : `remote-${String(i + 1).padStart(2, "0")}`,
+      `2026-06-${day}T00:00:00.000Z`,
+      i === 5 ? { title: "Remote Old Version" } : {},
+    );
+  });
+  remoteSample.push(makeItem("draft-remote", "2026-12-31T11:00:00.000Z", { is_published: false }));
+
+  const merged = offlineResources.mergeResourceItems(staticSample, remoteSample);
+  // 2 published static + 25 non-overlapping published remote = 27 total
+  assert.equal(merged.length, 27);
+  assert.equal(merged[0].slug, "static-newest");
+  assert.equal(merged[1].slug, "shared-slug");
+  assert.equal(merged[1].title, "Static Override Wins");
+  assert.equal(merged.filter((x) => x.slug === "shared-slug").length, 1);
+  assert.ok(!merged.some((x) => x.slug.startsWith("draft-")));
+
+  // Verify chronological descending order across all 3 pages with zero duplicates/gaps
+  const p1 = offlineResources.mergeAndPaginateResources(staticSample, remoteSample, 1, 12);
+  const p2 = offlineResources.mergeAndPaginateResources(staticSample, remoteSample, 2, 12);
+  const p3 = offlineResources.mergeAndPaginateResources(staticSample, remoteSample, 3, 12);
+  assert.equal(p1.total, 27);
+  assert.equal(p1.totalPages, 3);
+  assert.equal(p1.items.length, 12);
+  assert.equal(p2.items.length, 12);
+  assert.equal(p3.items.length, 3);
+  const allPaginatedSlugs = [...p1.items, ...p2.items, ...p3.items].map((x) => x.slug);
+  assert.deepEqual(allPaginatedSlugs, merged.map((x) => x.slug));
+  assert.equal(new Set(allPaginatedSlugs).size, 27);
+  assert.equal(offlineResources.normalizePage("abc"), 1);
+  assert.equal(offlineResources.normalizePage(0), 1);
+  assert.equal(offlineResources.normalizePage(-4), 1);
+  assert.equal(offlineResources.normalizePage("2"), 2);
+
+  // 2. Graceful degradation when Supabase throws/is offline
+  const offlineList = await offlineResources.getResourceItems("tutorials", 1);
+  assert.equal(offlineList.total, 2);
+  assert.equal(offlineList.totalPages, 1);
+  assert.deepEqual(
+    offlineList.items.map((x) => x.slug),
+    [
+      "ltx-2-5-comfyui-official-workflows-t2v-i2v-flf2v-audio",
+      "ltx-2-5-ic-lora-guide-layout-to-render-refine-alpha-restore-hdr",
+    ],
+  );
+  const offlineCounts = await offlineResources.getResourceSectionCounts();
+  assert.equal(offlineCounts.tutorials, 2);
+  assert.equal(offlineCounts.community, 0);
+  assert.equal(
+    (await offlineResources.getResourceItem("tutorials", "ltx-2-5-comfyui-official-workflows-t2v-i2v-flf2v-audio"))?.slug,
+    "ltx-2-5-comfyui-official-workflows-t2v-i2v-flf2v-audio",
+  );
+  assert.equal(
+    await offlineResources.getResourceItem("tutorials", "non-existent-slug"),
+    null,
+  );
+
+  // 3. Verify live-like Supabase mock: list query omits heavy `content`, static hit skips DB,
+  //    static overrides duplicate slug, and section counts deduplicate.
+  const selectedColumns = [];
+  let dbItemHits = 0;
+  const mockSupabaseData = {
+    tutorials: [
+      makeItem("ltx-2-5-comfyui-official-workflows-t2v-i2v-flf2v-audio", "2026-07-01T00:00:00.000Z", {
+        title: "Stale DB Copy",
+      }),
+      makeItem("legacy-ltx-23-tutorial", "2026-07-06T00:00:00.000Z", {
+        title: "Legacy LTX 2.3 Tutorial",
+      }),
+    ],
+    tools: [makeItem("legacy-tool-1", "2026-05-01T00:00:00.000Z")],
+    community: [],
+    showcase: [],
+    research: [],
+  };
+  const onlineResources = load("lib/resources.ts", {
+    "@/lib/static-resources": staticResources,
+    "@/lib/supabase/server": {
+      createClient: async () => ({
+        from(table) {
+          let wantedSlug = null;
+          return {
+            select(cols) {
+              selectedColumns.push({ table, cols });
+              return this;
+            },
+            eq(col, val) {
+              if (col === "slug") wantedSlug = val;
+              return this;
+            },
+            order() {
+              return { data: mockSupabaseData[table] || [], error: null };
+            },
+            single() {
+              dbItemHits++;
+              const hit = (mockSupabaseData[table] || []).find((r) => r.slug === wantedSlug) || null;
+              return { data: hit, error: hit ? null : { message: "not found" } };
+            },
+            then(resolveFn) {
+              return Promise.resolve({ data: mockSupabaseData[table] || [], error: null }).then(resolveFn);
+            },
+          };
+        },
+      }),
+    },
+  });
+
+  const mergedList = await onlineResources.getResourceItems("tutorials", 1);
+  assert.equal(mergedList.total, 3);
+  assert.deepEqual(
+    mergedList.items.map((x) => x.slug),
+    [
+      "ltx-2-5-comfyui-official-workflows-t2v-i2v-flf2v-audio",
+      "ltx-2-5-ic-lora-guide-layout-to-render-refine-alpha-restore-hdr",
+      "legacy-ltx-23-tutorial",
+    ],
+  );
+  assert.notEqual(mergedList.items[0].title, "Stale DB Copy");
+  // List select must not fetch heavy `content` column
+  assert.ok(
+    selectedColumns.some((c) => c.table === "tutorials" && !c.cols.includes("content") && c.cols !== "*"),
+    "List query should omit heavy content column",
+  );
+  // Static detail hit must not touch Supabase
+  dbItemHits = 0;
+  const staticHit = await onlineResources.getResourceItem(
+    "tutorials",
+    "ltx-2-5-ic-lora-guide-layout-to-render-refine-alpha-restore-hdr",
+  );
+  assert.ok(staticHit);
+  assert.equal(dbItemHits, 0);
+  // Non-static detail falls back to Supabase
+  const remoteHit = await onlineResources.getResourceItem("tutorials", "legacy-ltx-23-tutorial");
+  assert.equal(remoteHit?.title, "Legacy LTX 2.3 Tutorial");
+  assert.equal(dbItemHits, 1);
+
+  const onlineCounts = await onlineResources.getResourceSectionCounts();
+  assert.equal(onlineCounts.tutorials, 3);
+  assert.equal(onlineCounts.tools, 1);
+
+  // 4. Verify /resources hub renders merged latest tutorials and merged counts
+  const resourcesHub = load("app/resources/page.tsx", {
+    "react/jsx-runtime": resolve("react/jsx-runtime"),
+    "next/link": "a",
+    "@/components/Nav": () => null,
+    "@/components/Footer": () => null,
+    "@/lib/resources": onlineResources,
+  });
+  const hubHtml = renderToStaticMarkup(await resourcesHub.default());
+  assert.ok(hubHtml.includes("ltx-2-5-comfyui-official-workflows-t2v-i2v-flf2v-audio"));
+  assert.ok(hubHtml.includes("ltx-2-5-ic-lora-guide-layout-to-render-refine-alpha-restore-hdr"));
+  assert.ok(hubHtml.includes("legacy-ltx-23-tutorial"));
+  assert.ok(hubHtml.includes("3 published guides"));
+
+  // 5. Verify the 2 new LTX 2.5 tutorials content, metadata, primary sources, and internal links
+  const allStaticTutorials = staticResources.getStaticResourceItems("tutorials");
+  assert.equal(allStaticTutorials.length, 2);
+  const tutorialSlugs = allStaticTutorials.map((t) => t.slug);
+  assert.equal(new Set(tutorialSlugs).size, tutorialSlugs.length, "Duplicate static tutorial slugs");
+
+  const t1 = staticResources.getStaticResourceItem(
+    "tutorials",
+    "ltx-2-5-comfyui-official-workflows-t2v-i2v-flf2v-audio",
+  );
+  const t2 = staticResources.getStaticResourceItem(
+    "tutorials",
+    "ltx-2-5-ic-lora-guide-layout-to-render-refine-alpha-restore-hdr",
+  );
+  assert.ok(t1 && t2);
+  for (const t of [t1, t2]) {
+    assert.ok(t.title.length > 20);
+    assert.ok(t.excerpt.length > 40);
+    assert.ok(t.content.length > 1500);
+    assert.ok(t.seo_title && t.seo_description);
+    assert.ok(t.source_url && t.source_title);
+    assert.ok(Number.isFinite(Date.parse(t.created_at)));
+    assert.ok(Array.isArray(t.tags) && t.tags.includes("ltx-2.5"));
+    // Every /models/<id> internal link must match a real model in lib/models.ts
+    for (const [, id] of t.content.matchAll(/\]\(\/models\/([a-z0-9-]+)\)/g)) {
+      assert.ok(modelIds.has(id), `Broken model link /models/${id} in ${t.slug}`);
+    }
+  }
+  // Tutorial 1 primary sources & required internal links
+  for (const required of [
+    "https://docs.comfy.org/tutorials/video/ltx/ltx-2-5",
+    "https://huggingface.co/Lightricks/LTX-2.5",
+    "(/models)",
+    "(/workflows)",
+    "(/workflow-checker)",
+    "(/guide/ltx-2-5-comfyui)",
+    "(/guide/ltx-2-5-gguf-comfyui)",
+    "(/guide/ltx-2-5-vram-requirements)",
+  ]) {
+    assert.ok(t1.content.includes(required), "Tutorial 1 missing: " + required);
+  }
+  // Tutorial 2 primary sources, hard constraints, & required IC-LoRA detail links
+  for (const required of [
+    "https://huggingface.co/Lightricks/LTX-2.5-22b-IC-LoRA-Layout-To-Render",
+    "https://huggingface.co/Lightricks/LTX-2.5-22b-IC-LoRA-Refine-Details",
+    "https://huggingface.co/Lightricks/LTX-2.5-22b-IC-LoRA-Alpha-Gen",
+    "https://huggingface.co/Lightricks/LTX-2.5-22b-IC-LoRA-Restore",
+    "https://huggingface.co/Lightricks/LTX-2.5-22b-IC-LoRA-SDR-To-HDR",
+    "(/models/ltx25-ic-lora-layout-to-render)",
+    "(/models/ltx25-ic-lora-refine-details)",
+    "(/models/ltx25-ic-lora-alpha-gen)",
+    "(/models/ltx25-ic-lora-restore)",
+    "(/models/ltx25-ic-lora-sdr-to-hdr)",
+    "(/models/ltx25-ic-lora-sdr-to-hdr-emb)",
+    "(/workflow-checker)",
+    "LTXVTiledFusionSampler",
+    "145",
+    "0.95",
+    "scene-emb",
+  ]) {
+    assert.ok(t2.content.includes(required), "Tutorial 2 missing: " + required);
+  }
+
+  // 6. Verify app/sitemap.ts includes static tutorials offline AND deduplicates online
+  const publicPages = JSON.parse(read("lib/public-pages.json"));
+  const sitemapOffline = load("app/sitemap.ts", {
+    "@/lib/public-pages.json": publicPages,
+    "@/lib/models": catalog,
+    "@/lib/static-resources": staticResources,
+    "@/lib/supabase/server": {
+      createClient: async () => {
+        throw new Error("offline");
+      },
+    },
+  });
+  const offlineEntries = await sitemapOffline.default();
+  const offlineUrls = offlineEntries.map((e) => e.url);
+  assert.equal(new Set(offlineUrls).size, offlineUrls.length);
+  for (const slug of tutorialSlugs) {
+    assert.ok(
+      offlineUrls.includes(`https://ltxworkflow.com/resources/tutorials/${slug}`),
+      "Offline sitemap missing tutorial: " + slug,
+    );
+  }
+
+  const sitemapOnline = load("app/sitemap.ts", {
+    "@/lib/public-pages.json": publicPages,
+    "@/lib/models": catalog,
+    "@/lib/static-resources": staticResources,
+    "@/lib/supabase/server": {
+      createClient: async () => ({
+        from(table) {
+          return {
+            select() {
+              return this;
+            },
+            eq() {
+              return this;
+            },
+            order() {
+              if (table === "tutorials") {
+                return {
+                  data: [
+                    {
+                      slug: "ltx-2-5-comfyui-official-workflows-t2v-i2v-flf2v-audio",
+                      created_at: "2026-07-01T00:00:00.000Z",
+                      updated_at: null,
+                    },
+                    {
+                      slug: "legacy-ltx-23-tutorial",
+                      created_at: "2026-07-06T00:00:00.000Z",
+                      updated_at: null,
+                    },
+                  ],
+                };
+              }
+              return { data: [] };
+            },
+          };
+        },
+      }),
+    },
+  });
+  const onlineEntries = await sitemapOnline.default();
+  const onlineUrls = onlineEntries.map((e) => e.url);
+  assert.equal(new Set(onlineUrls).size, onlineUrls.length, "Duplicate URLs in online sitemap");
+  for (const slug of [...tutorialSlugs, "legacy-ltx-23-tutorial"]) {
+    assert.ok(
+      onlineUrls.includes(`https://ltxworkflow.com/resources/tutorials/${slug}`),
+      "Online sitemap missing tutorial: " + slug,
     );
   }
 });

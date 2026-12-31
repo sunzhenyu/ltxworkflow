@@ -1,4 +1,4 @@
-import Link from "next/link"
+import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Nav from "@/components/Nav";
@@ -29,17 +29,26 @@ export async function ResourceDetailPage({ section, slug }: Props) {
     <main className="max-w-6xl mx-auto px-4 py-8 space-y-8">
       <Nav activeHref={`/resources/${section}`} />
 
-      {slug==="ltx-23-prompting-guide"&&<aside className="bg-gray-900 rounded-xl p-4">Try changing “A cup on a table” to “Slow push toward the red cup. Steam rises gently. Keep the rim round and the light constant.” <Link href="/resources/showcase?family=2.3#workflow" className="underline">Reuse the local setup →</Link></aside>}
-      <article className="space-y-6">
+      {slug === "ltx-23-prompting-guide" && (
+        <aside className="bg-gray-900 rounded-xl p-4">
+          Try changing “A cup on a table” to “Slow push toward the red cup. Steam rises gently. Keep the rim round and the light constant.”{" "}
+          <Link href="/resources/showcase?family=2.3#workflow" className="underline">
+            Reuse the local setup →
+          </Link>
+        </aside>
+      )}
+      <article className="space-y-6 min-w-0 [overflow-wrap:anywhere]">
         <header className="space-y-3">
-          <div className="flex items-center gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className={`${meta.color} px-2 py-0.5 rounded-full font-medium`}>
               {meta.label}
             </span>
             {date && <span className="text-gray-500">{date}</span>}
           </div>
-          <h1 className="text-4xl font-extrabold text-gray-100">{item.title}</h1>
-          <p className="text-lg text-gray-400">{item.excerpt}</p>
+          <h1 className="text-2xl sm:text-4xl font-extrabold text-gray-100 leading-tight">
+            {item.title}
+          </h1>
+          <p className="text-base sm:text-lg text-gray-400">{item.excerpt}</p>
           {item.author_name && (
             <p className="text-sm text-gray-500">By {item.author_name}</p>
           )}
@@ -52,14 +61,17 @@ export async function ResourceDetailPage({ section, slug }: Props) {
           </div>
         )}
 
-        <div className="bg-gray-900 rounded-xl p-6 md:p-8">
+        <div className="bg-gray-900 rounded-xl p-4 sm:p-6 md:p-8 min-w-0 overflow-x-hidden">
           <MarkdownContent content={item.content} />
         </div>
 
         {item.tags.length > 0 && (
           <div className="flex flex-wrap gap-2">
             {item.tags.map((tag) => (
-              <span key={tag} className="text-xs bg-gray-800 text-gray-400 px-3 py-1 rounded-full">
+              <span
+                key={tag}
+                className="text-xs bg-gray-800 text-gray-400 px-3 py-1 rounded-full"
+              >
                 #{tag}
               </span>
             ))}
@@ -74,7 +86,7 @@ export async function ResourceDetailPage({ section, slug }: Props) {
 
 export async function generateResourceMetadata(
   section: ResourceSection,
-  slug: string
+  slug: string,
 ): Promise<Metadata> {
   const item = await getResourceItem(section, slug);
   if (!item) return { title: "Not Found" };

@@ -11,8 +11,7 @@ type Props = {
 
 export async function ResourceListPage({ section, page }: Props) {
   const meta = sectionMeta[section];
-  const { items, total } = await getResourceItems(section, page);
-  const totalPages = Math.ceil(total / 12);
+  const { items, totalPages, page: safePage } = await getResourceItems(section, page);
 
   return (
     <main className="max-w-6xl mx-auto px-4 py-8 space-y-8">
@@ -23,7 +22,7 @@ export async function ResourceListPage({ section, page }: Props) {
         <p className="text-gray-400">{meta.description}</p>
       </section>
 
-      {section==="showcase" && page===1 && <LocalExport comparison/>}
+      {section === "showcase" && safePage === 1 && <LocalExport comparison />}
       {items.length > 0 ? (
         <>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -37,7 +36,7 @@ export async function ResourceListPage({ section, page }: Props) {
                 <Link
                   key={item.slug}
                   href={`/resources/${section}/${item.slug}`}
-                  className="bg-gray-900 rounded-xl p-5 hover:bg-gray-800 transition-colors group space-y-3"
+                  className="bg-gray-900 rounded-xl p-5 hover:bg-gray-800 transition-colors group space-y-3 min-w-0"
                 >
                   <div className="flex items-center gap-2 text-xs">
                     <span className={`${meta.color} px-2 py-0.5 rounded-full font-medium`}>
@@ -45,11 +44,15 @@ export async function ResourceListPage({ section, page }: Props) {
                     </span>
                     <span className="text-gray-500">{date}</span>
                   </div>
-                  <h2 className="font-bold text-base text-gray-100 group-hover:text-violet-300 transition-colors">
+                  <h2 className="font-bold text-base text-gray-100 group-hover:text-violet-300 transition-colors [overflow-wrap:anywhere]">
                     {item.title}
                   </h2>
-                  <p className="text-sm text-gray-400 leading-relaxed line-clamp-3">{item.excerpt}</p>
-                  <p className="text-xs text-violet-400 group-hover:text-violet-300">Read more →</p>
+                  <p className="text-sm text-gray-400 leading-relaxed line-clamp-3">
+                    {item.excerpt}
+                  </p>
+                  <p className="text-xs text-violet-400 group-hover:text-violet-300">
+                    Read more →
+                  </p>
                 </Link>
               );
             })}
@@ -57,20 +60,20 @@ export async function ResourceListPage({ section, page }: Props) {
 
           {totalPages > 1 && (
             <div className="flex items-center justify-center gap-2">
-              {page > 1 && (
+              {safePage > 1 && (
                 <Link
-                  href={`/resources/${section}?page=${page - 1}`}
+                  href={`/resources/${section}?page=${safePage - 1}`}
                   className="px-4 py-2 bg-gray-800 hover:bg-gray-700 rounded-lg text-sm transition-colors"
                 >
                   ← Prev
                 </Link>
               )}
               <span className="text-sm text-gray-500">
-                {page} / {totalPages}
+                {safePage} / {totalPages}
               </span>
-              {page < totalPages && (
+              {safePage < totalPages && (
                 <Link
-                  href={`/resources/${section}?page=${page + 1}`}
+                  href={`/resources/${section}?page=${safePage + 1}`}
                   className="px-4 py-2 bg-gray-800 hover:bg-gray-700 rounded-lg text-sm transition-colors"
                 >
                   Next →

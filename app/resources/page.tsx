@@ -2,6 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import Nav from "@/components/Nav";
 import Footer from "@/components/Footer";
+import {
+  getResourceItems,
+  getResourceSectionCounts,
+  type ResourceSection,
+} from "@/lib/resources";
 
 export const metadata: Metadata = {
   title: "LTX 2.5 & LTX 2.3 Resources — Tutorials, Tools, Workflows & Papers",
@@ -20,6 +25,7 @@ type LinkEntry = {
   description: string;
   href: string;
   kind: "internal" | "external";
+  resourceSection?: ResourceSection;
 };
 
 type Section = {
@@ -62,6 +68,7 @@ const sections: Section[] = [
         description: "Curated written tutorials covering LTX 2.5 & LTX 2.3 I2V, T2V, IC-LoRAs, HDR, Motion Track, and more.",
         href: "/resources/tutorials",
         kind: "internal",
+        resourceSection: "tutorials",
       },
       {
         title: "LTX Workflow Blog",
@@ -119,6 +126,7 @@ const sections: Section[] = [
         description: "Curated list of ComfyUI nodes, plugins, and utilities reviewed for LTX 2.5 and LTX 2.3 compatibility.",
         href: "/resources/tools",
         kind: "internal",
+        resourceSection: "tools",
       },
       {
         title: "ComfyUI Manager",
@@ -209,12 +217,14 @@ const sections: Section[] = [
         description: "Curated community generations: prompts, parameters, and technique breakdowns.",
         href: "/resources/showcase",
         kind: "internal",
+        resourceSection: "showcase",
       },
       {
         title: "Community Discussions",
         description: "Hot threads from Reddit and Discord — tips, workarounds, and emerging techniques.",
         href: "/resources/community",
         kind: "internal",
+        resourceSection: "community",
       },
       {
         title: "r/ltxvideo — Subreddit",
@@ -248,6 +258,7 @@ const sections: Section[] = [
         description: "Curated arXiv paper summaries with context on what each contribution means for LTX 2.5 and LTX 2.3 users.",
         href: "/resources/research",
         kind: "internal",
+        resourceSection: "research",
       },
       {
         title: "LTX-Video: Realtime Video Latent Diffusion (arXiv)",
@@ -277,7 +288,13 @@ const sections: Section[] = [
   },
 ];
 
-export default function ResourcesHubPage() {
+export default async function ResourcesHubPage() {
+  const [{ items: latestTutorials, total: tutorialsTotal }, sectionCounts] =
+    await Promise.all([
+      getResourceItems("tutorials", 1, 3),
+      getResourceSectionCounts(),
+    ]);
+
   return (
     <main className="max-w-6xl mx-auto px-4 py-8 space-y-10">
       <Nav activeHref="/resources" />
@@ -289,9 +306,62 @@ export default function ResourcesHubPage() {
         </p>
       </section>
 
+      {latestTutorials.length > 0 && (
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-blue-700 text-blue-100">
+                ✨ Latest Tutorials
+              </span>
+              <p className="text-sm text-gray-400">
+                {tutorialsTotal} published guides across LTX 2.5 &amp; LTX 2.3
+              </p>
+            </div>
+            <Link
+              href="/resources/tutorials"
+              className="text-xs font-medium text-violet-400 hover:text-violet-300"
+            >
+              Browse all tutorials →
+            </Link>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {latestTutorials.map((item) => {
+              const date = new Date(item.created_at).toLocaleDateString("en-US", {
+                year: "numeric",
+                month: "short",
+                day: "numeric",
+              });
+              return (
+                <Link
+                  key={item.slug}
+                  href={`/resources/tutorials/${item.slug}`}
+                  className="bg-gray-900 rounded-xl p-4 hover:bg-gray-800 transition-colors group flex flex-col gap-2 min-w-0"
+                >
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className="bg-blue-700 text-blue-100 px-2 py-0.5 rounded-full font-medium">
+                      Tutorials
+                    </span>
+                    <span className="text-gray-500">{date}</span>
+                  </div>
+                  <h2 className="text-sm font-bold text-gray-100 group-hover:text-violet-300 transition-colors leading-snug [overflow-wrap:anywhere]">
+                    {item.title}
+                  </h2>
+                  <p className="text-xs text-gray-400 leading-relaxed line-clamp-3">
+                    {item.excerpt}
+                  </p>
+                  <p className="text-xs text-violet-400 group-hover:text-violet-300 mt-auto">
+                    Read tutorial →
+                  </p>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {sections.map((section) => (
         <section key={section.id} className="space-y-4">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${section.headerClass}`}>
               {section.emoji} {section.heading}
             </span>
@@ -299,16 +369,26 @@ export default function ResourcesHubPage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {section.links.map((link) =>
-              link.kind === "internal" ? (
+            {section.links.map((link) => {
+              const count = link.resourceSection
+                ? sectionCounts[link.resourceSection]
+                : 0;
+              return link.kind === "internal" ? (
                 <Link
                   key={link.href}
                   href={link.href}
-                  className="bg-gray-900 rounded-xl px-4 py-3.5 hover:bg-gray-800 transition-colors group flex flex-col gap-1.5"
+                  className="bg-gray-900 rounded-xl px-4 py-3.5 hover:bg-gray-800 transition-colors group flex flex-col gap-1.5 min-w-0"
                 >
-                  <p className="text-sm font-semibold text-violet-400 group-hover:text-violet-300 leading-snug">
-                    {link.title} →
-                  </p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm font-semibold text-violet-400 group-hover:text-violet-300 leading-snug">
+                      {link.title} →
+                    </p>
+                    {count > 0 && (
+                      <span className="shrink-0 text-[11px] font-medium bg-gray-800 text-gray-300 px-2 py-0.5 rounded-full tabular-nums">
+                        {count}
+                      </span>
+                    )}
+                  </div>
                   <p className="text-xs text-gray-500 leading-relaxed">{link.description}</p>
                 </Link>
               ) : (
@@ -317,15 +397,15 @@ export default function ResourcesHubPage() {
                   href={link.href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="bg-gray-900 rounded-xl px-4 py-3.5 hover:bg-gray-800 transition-colors group flex flex-col gap-1.5"
+                  className="bg-gray-900 rounded-xl px-4 py-3.5 hover:bg-gray-800 transition-colors group flex flex-col gap-1.5 min-w-0"
                 >
                   <p className="text-sm font-semibold text-gray-200 group-hover:text-white leading-snug">
                     {link.title} ↗
                   </p>
                   <p className="text-xs text-gray-500 leading-relaxed">{link.description}</p>
                 </a>
-              )
-            )}
+              );
+            })}
           </div>
         </section>
       ))}
