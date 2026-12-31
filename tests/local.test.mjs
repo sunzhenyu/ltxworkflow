@@ -2999,3 +2999,169 @@ test("/guide/ltx-2-5-gguf-comfyui renders loaders, folders, access, sources, 1:1
     ),
   );
 });
+
+test("new LTX 2.5 IC-LoRAs, Unsloth GGUF quants, /resources copy and sitemap coverage", async () => {
+  const { renderToStaticMarkup } = resolve("react-dom/server");
+  const catalog = load("lib/models.ts");
+  const byId = Object.fromEntries(catalog.MODELS.map((m) => [m.id, m]));
+  const common = {
+    "react/jsx-runtime": resolve("react/jsx-runtime"),
+    "next/link": "a",
+    "@/lib/models": catalog,
+    "@/components/Nav": () => null,
+    "@/components/Footer": () => null,
+  };
+  const detailPage = load("app/models/[id]/page.tsx", {
+    ...common,
+    "next/navigation": {},
+    "@/components/SetupNotes": load("components/SetupNotes.tsx", common),
+    "@/components/EmailSubscribe": () => null,
+    "@/components/CopyFilenameButton": () => null,
+  }).default;
+  const modelsIndexPage = load("app/models/page.tsx", {
+    ...common,
+    "@/components/VramMatcher": () => null,
+    "@/components/FileFinder": () => null,
+  }).default;
+  const modelsHtml = renderToStaticMarkup(modelsIndexPage());
+
+  const officialIcLoras = [
+    {
+      id: "ltx25-ic-lora-layout-to-render",
+      filename: "ltx-2.5-22b-ic-lora-layout-to-render-1.0.safetensors",
+      repo: "Lightricks/LTX-2.5-22b-IC-LoRA-Layout-To-Render",
+      loader: "LoRA loader for this graph",
+    },
+    {
+      id: "ltx25-ic-lora-refine-details",
+      filename: "ltx-2.5-22b-ic-lora-refine-details-1.0.safetensors",
+      repo: "Lightricks/LTX-2.5-22b-IC-LoRA-Refine-Details",
+      loader: "LoRA loader for this graph",
+    },
+    {
+      id: "ltx25-ic-lora-alpha-gen",
+      filename: "ltx-2.5-22b-ic-lora-alpha-gen-0.9.safetensors",
+      repo: "Lightricks/LTX-2.5-22b-IC-LoRA-Alpha-Gen",
+      loader: "LoRA loader for this graph",
+    },
+    {
+      id: "ltx25-ic-lora-restore",
+      filename: "ltx-2.5-22b-ic-lora-restore-1.0.safetensors",
+      repo: "Lightricks/LTX-2.5-22b-IC-LoRA-Restore",
+      loader: "LoRA loader for this graph",
+    },
+    {
+      id: "ltx25-ic-lora-sdr-to-hdr",
+      filename: "ltx-2.5-22b-ic-lora-sdr-to-hdr-1.0.safetensors",
+      repo: "Lightricks/LTX-2.5-22b-IC-LoRA-SDR-To-HDR",
+      loader: "LoRA loader for this graph",
+    },
+    {
+      id: "ltx25-ic-lora-sdr-to-hdr-emb",
+      filename: "ltx-2.5-22b-ic-lora-sdr-to-hdr-scene-emb.safetensors",
+      repo: "Lightricks/LTX-2.5-22b-IC-LoRA-SDR-To-HDR",
+      loader: "HDR scene embedding input",
+    },
+  ];
+
+  for (const item of officialIcLoras) {
+    const m = byId[item.id];
+    assert.ok(m, "Missing official IC-LoRA: " + item.id);
+    assert.equal(catalog.familyOf(m), "2.5");
+    assert.equal(m.type, "lora");
+    assert.equal(m.gated, true);
+    assert.equal(m.filename, item.filename);
+    assert.equal(
+      m.hfUrl,
+      `https://huggingface.co/${item.repo}/blob/main/${item.filename}`,
+    );
+    assert.ok(modelsHtml.includes(`href="/models/${item.id}"`), `/models missing ${item.id}`);
+    const html = renderToStaticMarkup(
+      await detailPage({ params: Promise.resolve({ id: item.id }) }),
+    );
+    assert.ok(html.includes("ComfyUI/models/loras/"), item.id + " folder");
+    assert.ok(html.includes(item.loader), item.id + " loader");
+    assert.ok(html.includes("Gated"), item.id + " gated label");
+  }
+
+  const unslothGgufs = [
+    {
+      id: "ltx25-unsloth-distilled-ud-q4kxl",
+      filename: "ltx-2.5-22b-distilled-UD-Q4_K_XL.gguf",
+    },
+    {
+      id: "ltx25-unsloth-distilled-q4km",
+      filename: "ltx-2.5-22b-distilled-Q4_K_M.gguf",
+    },
+    {
+      id: "ltx25-unsloth-distilled-q5km",
+      filename: "ltx-2.5-22b-distilled-Q5_K_M.gguf",
+    },
+    {
+      id: "ltx25-unsloth-distilled-q8",
+      filename: "ltx-2.5-22b-distilled-Q8_0.gguf",
+    },
+  ];
+
+  for (const item of unslothGgufs) {
+    const m = byId[item.id];
+    assert.ok(m, "Missing Unsloth GGUF: " + item.id);
+    assert.equal(catalog.familyOf(m), "2.5");
+    assert.equal(m.type, "gguf");
+    assert.equal(m.gated, false);
+    assert.equal(m.filename, item.filename);
+    assert.equal(
+      m.hfUrl,
+      `https://huggingface.co/unsloth/LTX-2.5-GGUF/blob/main/distilled/${item.filename}`,
+    );
+    assert.ok(modelsHtml.includes(`href="/models/${item.id}"`), `/models missing ${item.id}`);
+    const html = renderToStaticMarkup(
+      await detailPage({ params: Promise.resolve({ id: item.id }) }),
+    );
+    assert.ok(html.includes("ComfyUI/models/diffusion_models/"), item.id + " folder");
+    assert.ok(html.includes("Unet Loader (GGUF)"), item.id + " loader");
+    assert.ok(html.includes("Public listing"), item.id + " public label");
+  }
+
+  // Verify /resources and /resources/tutorials metadata & H1 cover LTX 2.5 & LTX 2.3
+  const resourcesPage = load("app/resources/page.tsx", common);
+  const resourcesHtml = renderToStaticMarkup(resourcesPage.default());
+  assert.match(resourcesPage.metadata.title, /LTX 2\.5 & LTX 2\.3 Resources/);
+  assert.match(resourcesPage.metadata.description, /LTX 2\.5/);
+  assert.match(resourcesHtml, /<h1[^>]*>LTX 2\.5 &amp; LTX 2\.3 Resources<\/h1>/);
+
+  const tutorialsPage = load("app/resources/tutorials/page.tsx", {
+    "react/jsx-runtime": resolve("react/jsx-runtime"),
+    "@/components/ResourceListPage": { ResourceListPage: () => null },
+  });
+  assert.match(tutorialsPage.metadata.title, /LTX 2\.5 & LTX 2\.3/);
+  assert.match(tutorialsPage.metadata.description, /LTX 2\.5/);
+
+  const resourcesLib = load("lib/resources.ts", {
+    "@/lib/supabase/server": { createClient: async () => ({}) },
+  });
+  assert.match(resourcesLib.sectionMeta.tutorials.description, /LTX 2\.5/);
+  assert.match(resourcesLib.sectionMeta.tools.description, /LTX 2\.5/);
+
+  // Verify sitemap includes every newly added model detail route
+  const publicPages = JSON.parse(read("lib/public-pages.json"));
+  const sitemapMod = load("app/sitemap.ts", {
+    "@/lib/public-pages.json": publicPages,
+    "@/lib/models": catalog,
+    "@/lib/supabase/server": {
+      createClient: async () => {
+        throw new Error("offline");
+      },
+    },
+  });
+  const sitemapUrls = new Set((await sitemapMod.default()).map((e) => e.url));
+  for (const id of [
+    ...officialIcLoras.map((x) => x.id),
+    ...unslothGgufs.map((x) => x.id),
+  ]) {
+    assert.ok(
+      sitemapUrls.has(`https://ltxworkflow.com/models/${id}`),
+      "Sitemap missing /models/" + id,
+    );
+  }
+});

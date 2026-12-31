@@ -1709,10 +1709,226 @@ export const MODELS: ModelVariant[] = [
     vram: 24,
     type: "lora",
     hfUrl: "https://huggingface.co/Lightricks/LTX-2.5-22b-IC-LoRA-Pixel-Spatial-Upscaler/blob/main/ltx-2.5-22b-ic-lora-pixel-spatial-upscaler-x2-1.0.safetensors",
-    description: "Pixel-space spatial upscaler IC-LoRA for LTX 2.5, published as its own separate gated HuggingFace repo. Attaches to the dev/distilled transformer. Place in models/loras/.",
+    description: "Creative pixel-space 2× upscaler IC-LoRA for LTX 2.5 (rank 32, BF16): takes a clean low-resolution reference video (~280p draft) and re-renders it at 2× linear resolution with synthesized fine texture while preserving composition and motion. Reference downscale factor 2. Gated repo. Place in models/loras/.",
+    badge: "IC-LoRA Upscale",
+    recommendation: "LoRA strength 1.0 (pre-scaled). Feed a clean low-res draft with the same framing and aspect ratio, then load with an IC-LoRA V2V workflow from ComfyUI-LTXVideo. Not an artifact remover — for compressed or archive footage, use Refine Details or Restore instead.",
     isNew: true,
     family: "2.5",
     gated: true,
+    technicalNotes:
+      "Unlike the latent-space spatial upscaler in models/latent_upscale_models/, this adapter is a rank-32 BF16 In-Context LoRA applied to the LTX-2.5-22B transformer. Its metadata sets reference_downscale_factor = 2, meaning the reference video is expected at half the target linear width and height.\n\nPair with the LTX 2.5 base weights (transformer + Gemma 4 12B text encoder + LTX 2.5 video VAE) inside a ComfyUI-LTXVideo IC-LoRA video-to-video graph. Because it is generative rather than pixel-interpolative, it synthesizes new micro-detail rather than cleaning heavy compression damage.",
+    whenToChoose:
+      "Use when you iterate on composition and motion at a low draft resolution (around 280p) and want a creative 2× upscale that invents sharp texture.\n\nDo not use for heavily compressed web rips, archive film, or 1080p-to-4K tiled detail rebuilding — use ltx-2.5-22b-ic-lora-restore-1.0.safetensors or ltx-2.5-22b-ic-lora-refine-details-1.0.safetensors for those jobs.",
+    releaseInfo: {
+      released: "2026-08-26",
+      source: "Lightricks/LTX-2.5-22b-IC-LoRA-Pixel-Spatial-Upscaler (HuggingFace)",
+      notes: "Official LTX 2.5 2× pixel spatial upscaler IC-LoRA under the LTX-2.x Community License.",
+    },
+  },
+  {
+    id: "ltx25-ic-lora-layout-to-render",
+    name: "LTX 2.5 IC-LoRA Layout to Render",
+    filename: "ltx-2.5-22b-ic-lora-layout-to-render-1.0.safetensors",
+    size: "1.31 GB",
+    vram: 24,
+    type: "lora",
+    hfUrl: "https://huggingface.co/Lightricks/LTX-2.5-22b-IC-LoRA-Layout-To-Render/blob/main/ltx-2.5-22b-ic-lora-layout-to-render-1.0.safetensors",
+    description: "3D layout-to-render IC-LoRA for LTX 2.5 (rank 128, BF16): turns a grey clay viewport render or blocky 3D playblast from Blender, Unreal, or similar tools into a finished shot while keeping the camera path, object placement, and motion locked to the driver clip. Driven by the layout video plus an art-directed first frame (and optional mid/last keyframes). Gated repo. Place in models/loras/.",
+    badge: "IC-LoRA Control",
+    recommendation: "Use the official LTX-2.5_ICLoRA_Layout_To_Render_Two_Stage_Distilled.json workflow from this repo with ComfyUI-LTXVideo, LTX-2.5 distilled weights (transformer + Gemma 4 12B + video/audio VAEs + x2 latent spatial upscaler), LoRA strength 1.0, CFG 1, euler_ancestral. No trigger word — describe the finished look in 1–2 sentences and never feed the raw grey clay frame as the look still.",
+    isNew: true,
+    family: "2.5",
+    gated: true,
+    technicalNotes:
+      "Trained for 4,000 steps (rank 128, BF16) on LTX-2.5 dev and run at inference on the LTX-2.5 distilled transformer through a dedicated two-stage distilled pipeline: Stage 1 runs 8 steps at 960×544, followed by a 2× latent upscale and 3 refinement steps at 1920×1088 (CFG 1, euler_ancestral).\n\nThe layout clip supplies camera trajectory, framing, and object motion; width and height must be divisible by 64 (1920×1088 is the card's known-good target), 24 fps is preferred, and frame counts snap to 8k+1 (a 72-frame clip trims to 65 frames). The art-direction image (generated from the clay animation's first frame using any image model) attaches at temporal position -1 and is applied on both stages; optional mid and last keyframes help hold lighting and materials across the shot.\n\nNo GPU speed or peak-VRAM benchmarks are claimed here — memory depends on your LTX 2.5 transformer quant, text encoder, and output resolution.",
+    whenToChoose:
+      "Choose Layout to Render when you need camera-accurate look development or shot iteration directly from a Blender/Unreal blocking pass or clay viewport render without full 3D lighting and texturing.\n\nDo not use it if you want freeform T2V/I2V without a driving 3D clip, or if you only have a single still image with no motion layout.",
+    knownIssues: [
+      {
+        error: "Output ignores the intended art direction and renders grey",
+        cause: "The grey clay first frame itself was supplied as the Load reference image (Look Still) instead of a styled/art-directed frame.",
+        fix: "Render or restyle the first frame of your clay clip with an image model first, and pass that finished frame as the look still. Avoid words like 'clay', '3D', or 'Unreal' in the prompt.",
+      },
+      {
+        error: "72-frame (3 s @ 24 fps) layout clip outputs 65 frames",
+        cause: "LTX 2.5 snaps frame counts to 8k+1 during preprocessing.",
+        fix: "This trim is expected by the official recipe. Export or pad your layout clip to an 8k+1 frame count (such as 65, 81, or 121) if you need exact length alignment.",
+      },
+    ],
+    releaseInfo: {
+      released: "2026-09-22",
+      source: "Lightricks/LTX-2.5-22b-IC-LoRA-Layout-To-Render (HuggingFace)",
+      notes: "Repo also ships LTX-2.5_ICLoRA_Layout_To_Render_Two_Stage_Distilled.json. Licensed under LTX-2.x Community License.",
+    },
+  },
+  {
+    id: "ltx25-ic-lora-refine-details",
+    name: "LTX 2.5 IC-LoRA Refine Details",
+    filename: "ltx-2.5-22b-ic-lora-refine-details-1.0.safetensors",
+    size: "1.31 GB",
+    vram: 24,
+    type: "lora",
+    hfUrl: "https://huggingface.co/Lightricks/LTX-2.5-22b-IC-LoRA-Refine-Details/blob/main/ltx-2.5-22b-ic-lora-refine-details-1.0.safetensors",
+    description: "Detail-rebuilding and tiled 4K upscaling IC-LoRA for LTX 2.5 (rank 128, BF16): takes a soft, compressed, or Lanczos-upscaled video as its reference and regenerates sharp photographic texture, edges, and natural grain at 1:1 alignment without altering framing, exposure, or colour. Not trained for audio. Gated repo. Place in models/loras/.",
+    badge: "IC-LoRA Upscale",
+    recommendation: "Run with ComfyUI-LTXVideo's LTX-2.5_V2V_TiledFusion_Upscale.json on LTX-2.5 distilled (Gemma 4 12B + LTX 2.5 video VAE) at LoRA strength 1.0, 8 distilled steps, CFG 1.0, 1024×576 tiles (overlap 0.5, blend 0.05) — even for 1080p outputs. No trigger word; keep the prompt generic about rendering quality (sharpness, texture, grain) so objects aren't hallucinated across tiles.",
+    isNew: true,
+    family: "2.5",
+    gated: true,
+    technicalNotes:
+      "Trained for 3,000 steps (rank 128, alpha 128, BF16) on 1024×576×97 and 576×1024×97 tiles from 4K footage. Reference downscale factor is 1: Lanczos-resize the source clip to the final output canvas (multiples of 32, frame count 8n+1) before feeding it to LTXAddVideoICLoRAGuide, without pre-sharpening or pre-denoising.\n\nAbove a single 1024×576 tile, ComfyUI-LTXVideo runs LTXVTiledFusionSampler so overlapping tiles (50% overlap, Gaussian blend 0.05) fuse inside every denoising step on one shared latent canvas, preventing tile seams and flicker. For long clips, enable windowed streaming guides (use_streaming with tile_frames 97) and decode via VAEDecodeTiled.\n\nOptional per-tile reference crops can be placed at their exact subject positions on an output-sized grey canvas and attached via a second LTXAddVideoICLoRAGuide at frame_idx -1 to recover ambiguous faces, logos, or signage. Hardware runtime varies widely by canvas size and GPU; we do not claim local GPU benchmarks.",
+    whenToChoose:
+      "Choose Refine Details as a second-pass enhancer on generated video (replacing VAE softness with crisp texture), for 1080p-to-4K tiled upscaling, or as Stage 2 immediately after LTX 2.5 IC-LoRA Restore on archive clips.\n\nOut of scope per the official model card: colour restoration/colourisation (run Restore first), pristine cinema RAW (it can smooth sensor grain), and single-pass 8K refinement (refine to 4K first, then do a progressive pass).",
+    knownIssues: [
+      {
+        error: "Named subjects or objects get painted into wrong parts of the frame",
+        cause: "In tiled fusion, every 1024×576 tile receives the full prompt, so naming a specific subject causes other tiles to hallucinate it.",
+        fix: "Keep whole-canvas prompts generic about rendering (sharp photographic detail, natural grain, clean edges). Only name a specific subject when running that single tile on its own, or supply a positioned -1 reference crop.",
+      },
+      {
+        error: "Archive or broadcast footage looks smoother or more desaturated after refinement",
+        cause: "Refine Details was trained on clean downscales and treats heavy codec damage as noise.",
+        fix: "Run ltx-2.5-22b-ic-lora-restore-1.0.safetensors first to repair compression and colour, then run Refine Details as Stage 2.",
+      },
+    ],
+    releaseInfo: {
+      released: "2026-09-27",
+      source: "Lightricks/LTX-2.5-22b-IC-LoRA-Refine-Details (HuggingFace)",
+      notes: "Step 3000 checkpoint; pairs with ComfyUI-LTXVideo's LTX-2.5_V2V_TiledFusion_Upscale.json. Licensed under LTX-2.x Community License.",
+    },
+  },
+  {
+    id: "ltx25-ic-lora-alpha-gen",
+    name: "LTX 2.5 IC-LoRA Alpha Gen",
+    filename: "ltx-2.5-22b-ic-lora-alpha-gen-0.9.safetensors",
+    size: "1.31 GB",
+    vram: 24,
+    type: "lora",
+    hfUrl: "https://huggingface.co/Lightricks/LTX-2.5-22b-IC-LoRA-Alpha-Gen/blob/main/ltx-2.5-22b-ic-lora-alpha-gen-0.9.safetensors",
+    description: "Video matting IC-LoRA for LTX 2.5: takes a standard RGB ('beauty') video and generates a frame-aligned grayscale alpha matte (white = foreground, black = background) with no green screen, mask, or text prompt. Handles fine semi-transparent edges including hair, fur, smoke, fire, sheer fabric, glass, and water. Gated repo. Place in models/loras/.",
+    badge: "IC-LoRA VFX",
+    recommendation: "Run on LTX-2.5 distilled with ComfyUI-LTXVideo's stage-1-only IC-LoRA V2V workflow at native resolution (reference downscale factor 1, LoRA strength 1.0, reference strength 1.0) and an EMPTY prompt (\"\"). Hard limits from the model card: up to 1920×1088 (pad, don't stretch, to multiples of 32) and at most 145 frames (8n+1) — split longer shots or RGB leaks into the matte.",
+    isNew: true,
+    family: "2.5",
+    gated: true,
+    technicalNotes:
+      "Released at training step 25,000 for LTX-2.5-22B (inference recommended on the distilled checkpoint with Gemma 4 12B text encoder and LTX 2.5 video VAE). The RGB video is VAE-encoded directly with no preprocessor or mask; the model generates the matching grayscale matte in a single native-resolution stage (skipping stage-2 upscaling so reference conditioning stays attached through every step).\n\nComposite the resulting matte as the alpha channel of the original RGB clip (out = rgb * alpha + background * (1 - alpha)) or export RGBA / ProRes 4444 in your compositor. Per the official card, full-HD 145-frame mattes require data-center-class VRAM (H100/B200) at full precision — trim frame count or lower resolution on consumer GPUs.",
+    whenToChoose:
+      "Use Alpha Gen for VFX compositing when you need clean soft-edge alpha mattes (hair, fur, fire, smoke, translucent fabric, water) from live-action or AI-generated RGB clips without green-screen keying or manual rotoscoping.\n\nOut of scope: choosing a specific object via text or mask (there is no prompt/mask control — the model automatically predicts foreground), resolutions above 1920×1088, and single-pass clips longer than 145 frames.",
+    knownIssues: [
+      {
+        error: "RGB colour or image content bleeds into the grayscale alpha matte",
+        cause: "The input clip exceeded the 145-frame limit.",
+        fix: "Keep each run at 145 frames or fewer (must satisfy 8n+1) and split longer shots into chunks.",
+      },
+      {
+        error: "Prompting a specific subject does not change which object gets matted",
+        cause: "Alpha Gen was trained with empty prompts only; text does not steer object selection.",
+        fix: "Leave the prompt completely empty (\"\") and pad dimensions to multiples of 32 instead of stretching.",
+      },
+    ],
+    releaseInfo: {
+      released: "2026-09-28",
+      source: "Lightricks/LTX-2.5-22b-IC-LoRA-Alpha-Gen (HuggingFace)",
+      notes: "Training step 25000 checkpoint; stage-1-only native-resolution inference. Licensed under LTX-2.x Community License.",
+    },
+  },
+  {
+    id: "ltx25-ic-lora-restore",
+    name: "LTX 2.5 IC-LoRA Restore",
+    filename: "ltx-2.5-22b-ic-lora-restore-1.0.safetensors",
+    size: "1.71 GB",
+    vram: 24,
+    type: "lora",
+    hfUrl: "https://huggingface.co/Lightricks/LTX-2.5-22b-IC-LoRA-Restore/blob/main/ltx-2.5-22b-ic-lora-restore-1.0.safetensors",
+    description: "Archive video restoration and colourisation IC-LoRA (rank 128, BF16): restores low-resolution web rips, broadcast transfers, tape, and sepia/B&W film scans by removing compression damage, colour casts, flicker, dirt, and scratches while rebuilding clean colour footage. Trained on LTX-2.3 dev and verified by Lightricks to run unchanged on LTX-2.5 distilled with Gemma 4 and the LTX-2.5 video VAE. Gated repo. Place in models/loras/.",
+    badge: "IC-LoRA Restore",
+    recommendation: "Open ComfyUI-LTXVideo's LTX-2.5_V2V_TiledFusion_Upscale.json, swap the LoRA to this file at strength 1.0 (acts as a switch — 0.7 stays monochrome, 1.4 over-tints), set output_size to FullHD (1440×1088 for 4:3, 1920×1088 for 16:9) and sampler tile to 960×544, 8 distilled steps, CFG 1.0, 49/97-frame windows. No trigger word — describe the period, lighting, and materials in the prompt and list modern objects in the negative prompt.",
+    isNew: true,
+    family: "2.5",
+    gated: true,
+    technicalNotes:
+      "Step 4,000 checkpoint (rank 128, alpha 128, BF16) trained on 960×544×97 and 960×544×49 buckets. Although originally trained on the LTX-2.3 dev base, Lightricks validated and generated every model-card example on the LTX-2.5 distilled transformer with Gemma 4 12B and the LTX-2.5 video VAE at strength 1.0 (not trained for audio).\n\nAlways run tiled (960×544 tiles, 50% overlap, blend 0.05) even for FullHD canvases, and Lanczos-resize to the working canvas without pre-denoising or pre-sharpening; deinterlace telecined/interlaced footage beforehand. For clips longer than 97 frames, use windowed streaming guides (tile_frames 97) or 17-frame prefix hand-off (LTXVAddGuide at frame 0) to prevent colour drift.\n\nFor the full 4K restoration ladder, run Restore first, then Lanczos 2× and run ltx-2.5-22b-ic-lora-refine-details-1.0.safetensors second (never refine first). Optional per-tile reference crops at frame_idx -1 help lock real faces, signs, and colours.",
+    whenToChoose:
+      "Choose Restore for heavily degraded archive footage: silent-era/newsreel film scans, sepia or black-and-white transfers, VHS/tape-era video, and low-bitrate 240p–360p web rips that need both damage repair and colourisation.\n\nOut of scope per the model card: already-clean footage (Restore acts as a full restoration switch), faithful recovery of a creative colour grade from monochrome without references, and interlaced video that has not been deinterlaced first.",
+    knownIssues: [
+      {
+        error: "Output stays black-and-white or under-restored",
+        cause: "LoRA strength was lowered below 1.0 (the card notes restoration switches off around 0.7).",
+        fix: "Keep LoRA strength at exactly 1.0. Avoid raising to 1.4+, which over-tints.",
+      },
+      {
+        error: "Modern objects (shipping containers, ladders, signage) appear in empty scan regions",
+        cause: "Empty low-detail regions are reconstructed generatively without period constraints.",
+        fix: "Describe the historical era, wardrobe, and architecture in the positive prompt and explicitly forbid modern vehicles, logos, signage, lettering, and modern buildings in the negative prompt.",
+      },
+      {
+        error: "Colour drifts over clips longer than 97 frames",
+        cause: "Running a single temporal window past 97 frames exceeds the trained window.",
+        fix: "Use 97-frame streaming windows or chain windows with the previous window's last 17 restored frames as prefix conditioning.",
+      },
+    ],
+    releaseInfo: {
+      released: "2026-09-27",
+      source: "Lightricks/LTX-2.5-22b-IC-LoRA-Restore (HuggingFace)",
+      notes: "Trained on LTX-2.3 dev and verified by Lightricks on LTX-2.5 distilled via LTX-2.5_V2V_TiledFusion_Upscale.json. Licensed under LTX-2.x Community License.",
+    },
+  },
+  {
+    id: "ltx25-ic-lora-sdr-to-hdr",
+    name: "LTX 2.5 IC-LoRA SDR-to-HDR",
+    filename: "ltx-2.5-22b-ic-lora-sdr-to-hdr-1.0.safetensors",
+    size: "1.31 GB",
+    vram: 24,
+    type: "lora",
+    hfUrl: "https://huggingface.co/Lightricks/LTX-2.5-22b-IC-LoRA-SDR-To-HDR/blob/main/ltx-2.5-22b-ic-lora-sdr-to-hdr-1.0.safetensors",
+    description: "16-bit HDR conversion IC-LoRA for LTX 2.5 (rank 128, BF16): converts 8-bit SDR video into 16-bit HDR (scene-linear ACEScg EXR sequence plus an HLG BT.2020 10-bit master) by attending to the full-length SDR reference video with seam-keyframe locking. Runs on LTX-2.5 distilled + video VAE with NO text encoder at runtime — requires the companion scene-emb file instead. Gated repo. Place in models/loras/.",
+    badge: "IC-LoRA HDR",
+    recommendation: "Required companion: also download ltx-2.5-22b-ic-lora-sdr-to-hdr-scene-emb.safetensors from the same repo. No prompt and no Gemma text encoder are needed. Use the dedicated SDR-to-HDR IC-LoRA workflow in ComfyUI-LTXVideo (or python -m ltx_pipelines.hdr_ic_lora) with LTX-2.5 distilled, LTX-2.5 video VAE, fixed LoRA strength 1.0, 8 distilled Euler steps, no CFG, keyframe strength 0.95, and 8k+1 frame counts.",
+    isNew: true,
+    family: "2.5",
+    gated: true,
+    technicalNotes:
+      "Rank-128 BF16 adapter trained for 5,000 steps on paired SDR/HDR video (arXiv:2604.11788, LumiVid HDR). Reference downscale factor is 1 with full-clip 1:1 timestamp alignment. Not trained for audio.\n\nBecause the adapter uses a single fixed caption stored in ltx-2.5-22b-ic-lora-sdr-to-hdr-scene-emb.safetensors, you only load the LTX-2.5 distilled transformer, LTX-2.5 video VAE, this LoRA, and the scene-emb file — no Gemma 4 text encoder is loaded at runtime.\n\nThe dedicated HDR pipeline converts display-referred SDR input (srgb_gamma) into ACEScct, denoises in a single 8-step distilled Euler stage (no CFG, seam keyframe guide strength 0.95 — never set to 0.0), and exports scene-linear ACEScg EXR frames alongside a 10-bit HLG BT.2020 master. Long or large plates most commonly OOM during VAE decode rather than denoise; trim clip length if decode OOMs.",
+    whenToChoose:
+      "Choose SDR-to-HDR when finishing or grading 8-bit SDR footage into 16-bit ACEScg EXR / HLG BT.2020 HDR deliverables with recovered highlight headroom.\n\nDo not try to load it in a generic T2V/I2V LoRA graph without the ACEScct input transform, scene-emb file, and HDR export path — it requires the dedicated SDR-to-HDR pipeline.",
+    knownIssues: [
+      {
+        error: "Out of memory during VAE decode after denoising completes",
+        cause: "Jointly decoding the full video volume plus generated seam-keyframe planes peaks memory in the video VAE.",
+        fix: "Trim the clip to shorter 8k+1 segments at the same resolution, and run on an idle GPU so auto-tiling behaves consistently.",
+      },
+      {
+        error: "Artifacts when setting keyframe strength to 0.0 to disable seam keyframes",
+        cause: "Setting keyframe strength to 0.0 converts seam guides into misclassified denoised tokens instead of turning them off.",
+        fix: "Keep keyframe strength at 0.95 (the trained default), or disable seam keyframes via the dedicated flag (--no-keyframes / keyframe_strength=None).",
+      },
+    ],
+    releaseInfo: {
+      released: "2026-09-28",
+      source: "Lightricks/LTX-2.5-22b-IC-LoRA-SDR-To-HDR (HuggingFace)",
+      notes: "Paper: arXiv:2604.11788 (LumiVid HDR). Requires companion ltx-2.5-22b-ic-lora-sdr-to-hdr-scene-emb.safetensors. Licensed under LTX-2.x Community License.",
+    },
+  },
+  {
+    id: "ltx25-ic-lora-sdr-to-hdr-emb",
+    name: "LTX 2.5 IC-LoRA SDR-to-HDR Scene Embeddings",
+    filename: "ltx-2.5-22b-ic-lora-sdr-to-hdr-scene-emb.safetensors",
+    size: "12.61 MB",
+    vram: 2,
+    type: "lora",
+    hfUrl: "https://huggingface.co/Lightricks/LTX-2.5-22b-IC-LoRA-SDR-To-HDR/blob/main/ltx-2.5-22b-ic-lora-sdr-to-hdr-scene-emb.safetensors",
+    description: "Required precomputed text-embedding companion file for LTX 2.5 IC-LoRA SDR-to-HDR. Replaces the Gemma text encoder at runtime because SDR-to-HDR uses a fixed internal caption and takes no user prompt. Gated repo. Place in models/loras/ (or the path expected by the SDR-to-HDR workflow).",
+    badge: "HDR Companion",
+    recommendation: "Always download alongside ltx-2.5-22b-ic-lora-sdr-to-hdr-1.0.safetensors and pass to the workflow's scene embedding input (--text-embeddings in ltx_pipelines.hdr_ic_lora). Not usable standalone.",
+    isNew: true,
+    family: "2.5",
+    gated: true,
+    releaseInfo: {
+      released: "2026-09-28",
+      source: "Lightricks/LTX-2.5-22b-IC-LoRA-SDR-To-HDR (HuggingFace)",
+      notes: "Companion precomputed text embeddings for ltx-2.5-22b-ic-lora-sdr-to-hdr-1.0.safetensors.",
+    },
   },
   // ── LTX 2.5 Creative Lab LoRAs (Lightricks, 2026-09-08..10, each gated) ─────
   // Ports of the 2.3 adapters retrained on LTX-2.5-22B. Facts from each HF
@@ -1861,6 +2077,126 @@ export const MODELS: ModelVariant[] = [
     family: "2.5",
     gated: true,
     releaseInfo: { released: "2026-09-15", source: "Lightricks/LTX-2.5-22b-LoRA-Slow-Motion-Control (HuggingFace)", notes: "Card: without the LoRA, pushing motion fps high mostly produces smearing; with it you get high-speed-camera-style slow motion." },
+  },
+  // ── LTX 2.5 community GGUF quants (Unsloth Dynamic 2.0 / Abiray / elix3r) ──
+  // Unsloth repo (unsloth/LTX-2.5-GGUF) is public (gated: false); README confirms
+  // every file was tested with city96/ComfyUI-GGUF (Unet Loader (GGUF)).
+  // Curated to 4 practical distilled/ tiers instead of listing all 28 repo files.
+  // Treat file sizes as disk estimates only; no unverified GPU FPS/VRAM claims.
+  {
+    id: "ltx25-unsloth-distilled-ud-q4kxl",
+    name: "LTX 2.5 Distilled GGUF UD-Q4_K_XL (Unsloth Dynamic 2.0)",
+    filename: "ltx-2.5-22b-distilled-UD-Q4_K_XL.gguf",
+    size: "14.00 GB",
+    vram: 16,
+    vramMax: 24,
+    type: "gguf",
+    hfUrl: "https://huggingface.co/unsloth/LTX-2.5-GGUF/blob/main/distilled/ltx-2.5-22b-distilled-UD-Q4_K_XL.gguf",
+    description: "Unsloth Dynamic 2.0 mixed-precision GGUF quantization of the LTX 2.5 distilled transformer (5.33 bpw; Unsloth's primary recommendation for most GPUs). Public repo — no Hugging Face gate. Requires ComfyUI-GGUF (Unet Loader (GGUF)) plus the text encoder, VAEs, and optional x2 spatial upscaler from gated Lightricks/LTX-2.5. Place in models/diffusion_models/ (or models/unet/).",
+    badge: "Unsloth Recommended",
+    recommendation: "Unsloth's default pick for most GPUs: README benchmarks report LPIPS 0.320 / PSNR 19.4 dB vs BF16 — cleaner than uniform Q4_K_M and comparable to Q5_K_M while saving 1.6 GB on disk. Load via Unet Loader (GGUF) in place of Load Diffusion Model in ComfyUI's LTX-2.5 template; budget system RAM for offload on 16 GB cards.",
+    isNew: true,
+    family: "2.5",
+    gated: false,
+    technicalNotes:
+      "Built with Unsloth Dynamic 2.0 mixed-precision quantization, where each transformer layer's bit-width is selected from a measured sensitivity scan rather than a uniform quant. According to Unsloth's official README, every file in unsloth/LTX-2.5-GGUF was tested in both Unsloth Studio and ComfyUI via city96/ComfyUI-GGUF (`Unet Loader (GGUF)`).\n\nDistilled files live under `distilled/` in the repo and use the two-stage 8 + 3 step schedule at CFG 1 (dev files at the repo root use 30 steps, CFG 3). This GGUF contains the DiT transformer weights only: you still need the Gemma 4 12B projected text encoder, LTX 2.5 video VAE, audio VAE, and optional x2 latent spatial upscaler from the gated `Lightricks/LTX-2.5` repository (or a compatible projected Gemma 4 GGUF via `CLIPLoaderGGUF`).\n\nUnsloth's README symlinks GGUF files into `ComfyUI/models/unet/`; ComfyUI-GGUF also scans `ComfyUI/models/diffusion_models/`. File size (14.00 GB) is disk footprint only — peak VRAM depends on resolution, frame count, text encoder quant, and offload settings (not benchmarked per GPU here).",
+    whenToChoose:
+      "Pick `UD-Q4_K_XL` as the default Unsloth LTX 2.5 GGUF when you want the best quality-per-gigabyte in the 14 GB range. Unsloth's README compares it directly against uniform `Q4_K_M` (13.58 GB, LPIPS 0.352) and `Q5_K_M` (15.63 GB, LPIPS 0.316), finding `UD-Q4_K_XL` (14.00 GB, LPIPS 0.320) clearly sharper than `Q4_K_M` and close to `Q5_K_M`.\n\nChoose `Q8_0` (22.78 GB) instead if you have 24–32 GB+ VRAM headroom and want the closest GGUF match to BF16. Choose uniform `Q4_K_M` or `Q5_K_M` only if a workflow or tool specifically asks for standard non-dynamic K-quants.",
+    releaseInfo: {
+      released: "2026-10-13",
+      source: "unsloth/LTX-2.5-GGUF (HuggingFace)",
+      notes: "Unsloth Dynamic 2.0 distilled quant (5.33 bpw). Licensed under LTX-2.x Community License Agreement; public repo.",
+    },
+    pathVariants: [
+      "distilled/ltx-2.5-22b-distilled-UD-Q4_K_XL.gguf",
+      "unet/ltx-2.5-22b-distilled-UD-Q4_K_XL.gguf",
+    ],
+  },
+  {
+    id: "ltx25-unsloth-distilled-q4km",
+    name: "LTX 2.5 Distilled GGUF Q4_K_M (Unsloth)",
+    filename: "ltx-2.5-22b-distilled-Q4_K_M.gguf",
+    size: "13.58 GB",
+    vram: 16,
+    vramMax: 24,
+    type: "gguf",
+    hfUrl: "https://huggingface.co/unsloth/LTX-2.5-GGUF/blob/main/distilled/ltx-2.5-22b-distilled-Q4_K_M.gguf",
+    description: "Standard uniform Q4_K_M GGUF quantization of the LTX 2.5 distilled transformer by Unsloth (5.17 bpw). Public repo — no Hugging Face login required. Tested with ComfyUI-GGUF (Unet Loader (GGUF)); pair with Gemma 4 text encoder and VAEs from Lightricks/LTX-2.5. Place in models/diffusion_models/ (or models/unet/).",
+    badge: "Unsloth GGUF",
+    recommendation: "Standard uniform 4-bit K-quant (13.58 GB). For most users, Unsloth recommends UD-Q4_K_XL (14.00 GB) instead for noticeably higher fidelity at ~420 MB extra; pick Q4_K_M when a workflow explicitly expects a standard uniform Q4_K_M quant. Allow CPU offload on 16 GB cards.",
+    isNew: true,
+    family: "2.5",
+    gated: false,
+    technicalNotes:
+      "Uniform Q4_K_M quantization (5.17 bits per weight) of the LTX-2.5-22B distilled DiT from `unsloth/LTX-2.5-GGUF` (`distilled/`). Unsloth's published evaluation against BF16 reports LPIPS 0.352 and PSNR 18.1 dB (distilled 8 + 3 two-stage steps, CFG 1).\n\nTested by Unsloth with `city96/ComfyUI-GGUF` (`Unet Loader (GGUF)`): replace the `Load Diffusion Model` node in ComfyUI's built-in LTX-2.5 template with `Unet Loader (GGUF)` and keep the rest of the template (Gemma 4 text encoder, LTX 2.5 video/audio VAEs, and optional x2 spatial upscaler from `Lightricks/LTX-2.5`).",
+    whenToChoose:
+      "Choose `Q4_K_M` if you want a classic uniform 4-bit GGUF from Unsloth's public repo or need exact compatibility with a graph specifying Q4_K_M.\n\nIf you can spare an extra ~0.42 GB of disk space, Unsloth's mixed-precision `ltx-2.5-22b-distilled-UD-Q4_K_XL.gguf` (14.00 GB) delivers better measured fidelity in the same VRAM tier.",
+    releaseInfo: {
+      released: "2026-10-13",
+      source: "unsloth/LTX-2.5-GGUF (HuggingFace)",
+      notes: "Uniform Q4_K_M distilled quant (5.17 bpw). Public repo under LTX-2.x Community License Agreement.",
+    },
+    pathVariants: [
+      "distilled/ltx-2.5-22b-distilled-Q4_K_M.gguf",
+      "unet/ltx-2.5-22b-distilled-Q4_K_M.gguf",
+    ],
+  },
+  {
+    id: "ltx25-unsloth-distilled-q5km",
+    name: "LTX 2.5 Distilled GGUF Q5_K_M (Unsloth)",
+    filename: "ltx-2.5-22b-distilled-Q5_K_M.gguf",
+    size: "15.63 GB",
+    vram: 24,
+    type: "gguf",
+    hfUrl: "https://huggingface.co/unsloth/LTX-2.5-GGUF/blob/main/distilled/ltx-2.5-22b-distilled-Q5_K_M.gguf",
+    description: "Standard uniform Q5_K_M GGUF quantization of the LTX 2.5 distilled transformer by Unsloth (5.95 bpw). Public repo — no Hugging Face gate. Loads via ComfyUI-GGUF (Unet Loader (GGUF)) alongside the Gemma 4 text encoder and LTX 2.5 VAEs. Place in models/diffusion_models/ (or models/unet/).",
+    badge: "Unsloth GGUF",
+    recommendation: "Mid-tier 5-bit uniform quant (15.63 GB; Unsloth README reports LPIPS 0.316 / PSNR 18.9 dB vs BF16). Note that Unsloth's dynamic UD-Q4_K_XL reaches similar fidelity at 14.00 GB; pick Q5_K_M if you prefer uniform 5-bit weights and have 24 GB VRAM (or offload headroom).",
+    isNew: true,
+    family: "2.5",
+    gated: false,
+    technicalNotes:
+      "Uniform Q5_K_M quantization (5.95 bits per weight) of the LTX-2.5-22B distilled DiT from `unsloth/LTX-2.5-GGUF` (`distilled/`). Unsloth's README reports LPIPS 0.316 and PSNR 18.9 dB against BF16 on the 8 + 3 two-stage distilled recipe (CFG 1).\n\nTested with `city96/ComfyUI-GGUF` (`Unet Loader (GGUF)`). Pair with the Gemma 4 12B projected text encoder, LTX 2.5 video/audio VAEs, and optional x2 latent spatial upscaler from `Lightricks/LTX-2.5` (or a projected Gemma 4 GGUF encoder via `CLIPLoaderGGUF`).",
+    whenToChoose:
+      "Choose `Q5_K_M` when you prefer a uniform 5-bit GGUF quant between `Q4_K_M` (13.58 GB) and `Q8_0` (22.78 GB), especially on 24 GB cards with offloading.\n\nIf disk size or VRAM is tight, `UD-Q4_K_XL` (14.00 GB) achieves nearly identical measured accuracy at 1.6 GB less; if maximum fidelity is the priority, step up to `Q8_0` (22.78 GB).",
+    releaseInfo: {
+      released: "2026-10-13",
+      source: "unsloth/LTX-2.5-GGUF (HuggingFace)",
+      notes: "Uniform Q5_K_M distilled quant (5.95 bpw). Public repo under LTX-2.x Community License Agreement.",
+    },
+    pathVariants: [
+      "distilled/ltx-2.5-22b-distilled-Q5_K_M.gguf",
+      "unet/ltx-2.5-22b-distilled-Q5_K_M.gguf",
+    ],
+  },
+  {
+    id: "ltx25-unsloth-distilled-q8",
+    name: "LTX 2.5 Distilled GGUF Q8_0 (Unsloth)",
+    filename: "ltx-2.5-22b-distilled-Q8_0.gguf",
+    size: "22.78 GB",
+    vram: 24,
+    vramMax: 32,
+    type: "gguf",
+    hfUrl: "https://huggingface.co/unsloth/LTX-2.5-GGUF/blob/main/distilled/ltx-2.5-22b-distilled-Q8_0.gguf",
+    description: "High-precision Q8_0 GGUF quantization of the LTX 2.5 distilled transformer by Unsloth (8.68 bpw) — Unsloth's recommended quant for output closest to BF16. Public repo — no Hugging Face gate. Loads via ComfyUI-GGUF (Unet Loader (GGUF)) with Gemma 4 text encoder and LTX 2.5 VAEs. Place in models/diffusion_models/ (or models/unet/).",
+    badge: "Unsloth Near-BF16",
+    recommendation: "Closest quantized match to BF16 in the Unsloth GGUF lineup (22.78 GB; README reports LPIPS 0.242 / PSNR 21.6 dB vs BF16). Useful on 24–32 GB+ GPUs (with CPU offload for the text encoder/VAE) when you want near-lossless GGUF quality without downloading the 42 GB BF16 checkpoint.",
+    isNew: true,
+    family: "2.5",
+    gated: false,
+    technicalNotes:
+      "8-bit `Q8_0` quantization (8.68 bits per weight) of the LTX-2.5-22B distilled DiT from `unsloth/LTX-2.5-GGUF` (`distilled/`). Unsloth's official README recommends `Q8_0` for output closest to BF16, reporting LPIPS 0.242 and PSNR 21.6 dB on 1280×704 × 121-frame distilled (8 + 3 steps, CFG 1) clips.\n\nLoads in ComfyUI through `city96/ComfyUI-GGUF` (`Unet Loader (GGUF)`). Note that the official `ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors` (21.50 GB, gated) works directly with stock `UNETLoader` without ComfyUI-GGUF; `Q8_0` is the public GGUF alternative when you prefer GGUF loading or Unsloth Studio compatibility.",
+    whenToChoose:
+      "Choose `Q8_0` when you have 24–32 GB+ VRAM (with host RAM for offloading the encoder/VAE) and want the highest-fidelity quantized GGUF in `unsloth/LTX-2.5-GGUF`.\n\nIf you already have access to the gated `Lightricks/LTX-2.5` repo and want zero custom-node swaps, the official `int8-convrot` file (21.50 GB) runs in ComfyUI's stock `UNETLoader`. If you need a smaller GGUF for 16 GB cards, use `UD-Q4_K_XL` (14.00 GB).",
+    releaseInfo: {
+      released: "2026-10-13",
+      source: "unsloth/LTX-2.5-GGUF (HuggingFace)",
+      notes: "Q8_0 distilled quant (8.68 bpw). Public repo under LTX-2.x Community License Agreement.",
+    },
+    pathVariants: [
+      "distilled/ltx-2.5-22b-distilled-Q8_0.gguf",
+      "unet/ltx-2.5-22b-distilled-Q8_0.gguf",
+    ],
   },
   // ── LTX 2.5 community GGUF quants (Abiray / elix3r — check access per repository) ─────────────
   // Treat file sizes as disk estimates only.

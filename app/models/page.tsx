@@ -22,8 +22,16 @@ const LTX_25_GROUPS = [
   {
     id: "25-16gb",
     label: "LTX 2.5 · 16GB VRAM — Community GGUF (offload candidate)",
-    ids: ["ltx25-distilled-gguf-q3ks", "ltx25-distilled-gguf-q4km", "ltx25-gemma4-gguf-q5km", "ltx25-gemma4-gguf-q4km", "ltx25-gemma4-gguf-q2k"],
-    note: "Abiray transformers are public. The elix3r projected encoders are gated. Use UnetLoaderGGUF and CLIPLoaderGGUF (ltxv) respectively. Check the Gemma 4 patch and allow for offload. These combinations are unverified.",
+    ids: [
+      "ltx25-unsloth-distilled-ud-q4kxl",
+      "ltx25-unsloth-distilled-q4km",
+      "ltx25-distilled-gguf-q3ks",
+      "ltx25-distilled-gguf-q4km",
+      "ltx25-gemma4-gguf-q5km",
+      "ltx25-gemma4-gguf-q4km",
+      "ltx25-gemma4-gguf-q2k",
+    ],
+    note: "Unsloth (unsloth/LTX-2.5-GGUF — UD-Q4_K_XL recommended by Unsloth) and Abiray transformers are public. The elix3r projected encoders are gated. Use Unet Loader (GGUF) and CLIPLoaderGGUF (ltxv) respectively. Check the Gemma 4 patch and allow for offload. Local GPU benchmarks are unverified.",
   },
   {
     id: "25-24gb",
@@ -33,10 +41,12 @@ const LTX_25_GROUPS = [
       "ltx25-distilled-int8",
       "ltx25-distilled-nvfp4",
       "ltx25-gemma4-int8",
+      "ltx25-unsloth-distilled-q5km",
+      "ltx25-unsloth-distilled-q8",
       "ltx25-distilled-gguf-q6k",
       "ltx25-distilled-gguf-q8",
     ],
-    note: "The I2V export uses distilled INT8 and projected INT8 Gemma 4. Plan for offloading. NVFP4 requires runtime support. GGUF needs manual loader changes.",
+    note: "The I2V export uses distilled INT8 and projected INT8 Gemma 4. Plan for offloading. NVFP4 requires runtime support. Unsloth and Abiray GGUF files require manual ComfyUI-GGUF loader swaps (Unet Loader (GGUF)).",
   },
   {
     id: "25-32gb",
@@ -60,8 +70,14 @@ const LTX_25_GROUPS = [
   },
   {
     id: "25-creative-lab",
-    label: "LTX 2.5 · Creative Lab LoRAs — Restoration, VFX, Relighting (Official Lightricks)",
+    label: "LTX 2.5 · Official IC-LoRAs & Creative Lab LoRAs — Control, Upscale, HDR, VFX & Restoration (Lightricks)",
     ids: [
+      "ltx25-ic-lora-layout-to-render",
+      "ltx25-ic-lora-refine-details",
+      "ltx25-ic-lora-alpha-gen",
+      "ltx25-ic-lora-restore",
+      "ltx25-ic-lora-sdr-to-hdr",
+      "ltx25-ic-lora-sdr-to-hdr-emb",
       "ltx25-ic-lora-ingredients",
       "ltx25-ic-lora-clean-plate",
       "ltx25-ic-lora-deblur",
@@ -73,7 +89,7 @@ const LTX_25_GROUPS = [
       "ltx25-lora-cinemagraph",
       "ltx25-lora-slow-motion-control",
     ],
-    note: "Video-to-video IC-LoRAs retrained on LTX-2.5-22B (released 2026-09-08..10) — the LTX 2.3 files do not work on 2.5. Check access per repository. Most use a trigger word (DEBLUR, ENHANCE QUALITY, COLORIZE, ADD WATER, CINEMAGRAPH_MOTION); Lightricks recommends stage-1-only inference at native resolution so the reference stays attached through the whole denoise. Place in models/loras/.",
+    note: "Official Lightricks LTX 2.5 IC-LoRAs and LoRAs — each lives in its own gated Hugging Face repository (click Agree and Access per repo). Includes 3D Layout to Render, tiled Refine Details, Alpha Gen matting, archive Restore, SDR-to-HDR (+ required scene-emb companion), plus Creative Lab restoration/VFX/relighting adapters. LTX 2.3 LoRAs generally do not work on 2.5 (Restore is the card-verified exception). Place in models/loras/.",
   },
 ];
 

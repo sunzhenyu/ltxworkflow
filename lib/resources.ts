@@ -59,7 +59,7 @@ export async function getResourceItem(
 export const sectionMeta: Record<ResourceSection, { label: string; description: string; color: string }> = {
   tutorials: {
     label: "Tutorials",
-    description: "Step-by-step guides for LTX 2.3 and ComfyUI video generation.",
+    description: "Step-by-step guides for LTX 2.5, LTX 2.3, and ComfyUI video generation.",
     color: "bg-blue-700 text-blue-100",
   },
   community: {
@@ -79,7 +79,7 @@ export const sectionMeta: Record<ResourceSection, { label: string; description: 
   },
   tools: {
     label: "Tools",
-    description: "ComfyUI nodes, extensions, and related tools for LTX 2.3.",
+    description: "ComfyUI nodes, extensions, and related tools for LTX 2.5 and LTX 2.3.",
     color: "bg-violet-700 text-violet-100",
   },
 };

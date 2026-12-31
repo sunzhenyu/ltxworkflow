@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { ResourceListPage } from "@/components/ResourceListPage";
 
 export const metadata: Metadata = {
-  title: "Tools — ComfyUI Nodes & Extensions for LTX 2.3",
-  description: "ComfyUI nodes, extensions, and related tools for LTX 2.3 video generation.",
+  title: "Tools — ComfyUI Nodes & Extensions for LTX 2.5 & LTX 2.3",
+  description: "ComfyUI nodes, extensions, and related tools for LTX 2.5 and LTX 2.3 video generation.",
   alternates: { canonical: "https://ltxworkflow.com/resources/tools" },
 };
 

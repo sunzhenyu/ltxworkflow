@@ -4,12 +4,12 @@ import Nav from "@/components/Nav";
 import Footer from "@/components/Footer";
 
 export const metadata: Metadata = {
-  title: "LTX 2.3 Resources — Tutorials, Tools, Workflows & Papers",
-  description: "Curated LTX 2.3 resources: official docs, ComfyUI nodes, example workflows, community tutorials, research papers, and showcase examples — organized by what you want to do.",
+  title: "LTX 2.5 & LTX 2.3 Resources — Tutorials, Tools, Workflows & Papers",
+  description: "Curated LTX 2.5 and LTX 2.3 resources: official docs, ComfyUI nodes, example workflows, community tutorials, research papers, and showcase examples — organized by what you want to do.",
   alternates: { canonical: "https://ltxworkflow.com/resources" },
   openGraph: {
-    title: "LTX 2.3 Resources Hub — Tutorials, Tools, Workflows & Papers",
-    description: "Everything you need for LTX 2.3 video generation: setup guides, ComfyUI node plugins, workflow JSONs, community examples, and research papers.",
+    title: "LTX 2.5 & LTX 2.3 Resources Hub — Tutorials, Tools, Workflows & Papers",
+    description: "Everything you need for LTX 2.5 and LTX 2.3 video generation: setup guides, ComfyUI node plugins, workflow JSONs, community examples, and research papers.",
     url: "https://ltxworkflow.com/resources",
     type: "website",
   },
@@ -36,18 +36,30 @@ const sections: Section[] = [
     id: "learn",
     emoji: "📖",
     heading: "Learn",
-    subheading: "Understand how LTX 2.3 works and how to set it up",
+    subheading: "Understand how LTX 2.5 and LTX 2.3 work and how to set them up",
     headerClass: "bg-blue-700 text-blue-100",
     links: [
       {
+        title: "LTX 2.5 ComfyUI Setup Guide",
+        description: "Get gated Lightricks/LTX-2.5 access, download split transformer + Gemma 4 12B + VAE files, and see what changed from LTX 2.3.",
+        href: "/guide/ltx-2-5-comfyui",
+        kind: "internal",
+      },
+      {
+        title: "LTX 2.5 GGUF ComfyUI Loader Guide",
+        description: "Swap UNETLoader/CLIPLoader for ComfyUI-GGUF nodes, check Gemma 4 patches, and fix common 401/loader errors.",
+        href: "/guide/ltx-2-5-gguf-comfyui",
+        kind: "internal",
+      },
+      {
         title: "LTX 2.3 ComfyUI Setup Guide",
-        description: "Install ComfyUI, pick the right model for your VRAM, configure IC-LoRAs, and tune key parameters.",
+        description: "Install ComfyUI, pick the right LTX 2.3 model for your VRAM, configure IC-LoRAs, and tune key parameters.",
         href: "/guide",
         kind: "internal",
       },
       {
         title: "Step-by-Step Tutorials",
-        description: "Curated written tutorials covering I2V, T2V, HDR, Motion Track, and more.",
+        description: "Curated written tutorials covering LTX 2.5 & LTX 2.3 I2V, T2V, IC-LoRAs, HDR, Motion Track, and more.",
         href: "/resources/tutorials",
         kind: "internal",
       },
@@ -64,20 +76,32 @@ const sections: Section[] = [
         kind: "external",
       },
       {
+        title: "LTX-2.5 Model Card (Lightricks)",
+        description: "Official HuggingFace model card for LTX 2.5: split Comfy-aligned weights, Gemma 4 12B encoder, DiffVAE, and licensing.",
+        href: "https://huggingface.co/Lightricks/LTX-2.5",
+        kind: "external",
+      },
+      {
+        title: "Unsloth LTX-2.5-GGUF — Dynamic 2.0 Quants",
+        description: "Public GGUF quants (UD-Q4_K_XL, Q4_K_M, Q5_K_M, Q8_0) tested with ComfyUI-GGUF Unet Loader (GGUF).",
+        href: "https://huggingface.co/unsloth/LTX-2.5-GGUF",
+        kind: "external",
+      },
+      {
         title: "LTX-2.3 Model Card (Lightricks)",
-        description: "Official HuggingFace model card: architecture notes, quantization options, and generation parameters.",
+        description: "Official HuggingFace model card for LTX 2.3: architecture notes, quantization options, and generation parameters.",
         href: "https://huggingface.co/Lightricks/LTX-2.3",
         kind: "external",
       },
       {
         title: "Kijai LTX2.3 Comfy — FP8 / INT8 / MXFP8 Variants",
-        description: "Community-built quantized checkpoints optimized for 16–24 GB VRAM. Includes FP8 scaled, INT8 convrot, and MXFP8 block-32 files.",
+        description: "Community-built LTX 2.3 quantized checkpoints optimized for 16–24 GB VRAM. Includes FP8 scaled, INT8 convrot, and MXFP8 block-32 files.",
         href: "https://huggingface.co/Kijai/LTX2.3_comfy",
         kind: "external",
       },
       {
         title: "Comfy-Org LTX-2 Split Files (Gemma 3 Encoders)",
-        description: "FP4-mixed (9.5 GB), FP8-scaled (13.2 GB), and full BF16 (24.4 GB) Gemma 3 12B IT text encoders for all VRAM tiers.",
+        description: "FP4-mixed (9.5 GB), FP8-scaled (13.2 GB), and full BF16 (24.4 GB) Gemma 3 12B IT text encoders for LTX 2.3 VRAM tiers.",
         href: "https://huggingface.co/Comfy-Org/ltx-2/tree/main/split_files/text_encoders",
         kind: "external",
       },
@@ -87,12 +111,12 @@ const sections: Section[] = [
     id: "tools",
     emoji: "🔧",
     heading: "Tools & Nodes",
-    subheading: "ComfyUI extensions and plugins you'll need for advanced LTX 2.3 workflows",
+    subheading: "ComfyUI extensions and plugins you'll need for advanced LTX 2.5 and LTX 2.3 workflows",
     headerClass: "bg-violet-700 text-violet-100",
     links: [
       {
         title: "Tools Directory",
-        description: "Curated list of ComfyUI nodes, plugins, and utilities reviewed for LTX 2.3 compatibility.",
+        description: "Curated list of ComfyUI nodes, plugins, and utilities reviewed for LTX 2.5 and LTX 2.3 compatibility.",
         href: "/resources/tools",
         kind: "internal",
       },
@@ -149,7 +173,7 @@ const sections: Section[] = [
       },
       {
         title: "Model Downloads",
-        description: "All LTX 2.3 checkpoints, VAE files, Gemma encoders, IC-LoRAs, and upscaler files with VRAM guidance.",
+        description: "All LTX 2.5 and LTX 2.3 checkpoints, GGUF quants, VAE files, Gemma encoders, IC-LoRAs, and upscalers with VRAM guidance.",
         href: "/models",
         kind: "internal",
       },
@@ -160,8 +184,14 @@ const sections: Section[] = [
         kind: "external",
       },
       {
-        title: "VRAM Requirements Guide",
-        description: "Which GPU works for which configuration. FP8 vs INT8 vs MXFP8 vs NVFP4 decision table.",
+        title: "LTX 2.5 VRAM Requirements Guide",
+        description: "Compare 16–48 GB LTX 2.5 setups, INT8 vs NVFP4 vs GGUF disk budgets, and offload planning.",
+        href: "/guide/ltx-2-5-vram-requirements",
+        kind: "internal",
+      },
+      {
+        title: "LTX 2.3 VRAM Requirements Guide",
+        description: "Which GPU works for LTX 2.3 configurations. FP8 vs INT8 vs MXFP8 vs NVFP4 decision table.",
         href: "/guide/vram-requirements",
         kind: "internal",
       },
@@ -171,7 +201,7 @@ const sections: Section[] = [
     id: "showcase",
     emoji: "🎬",
     heading: "Showcase & Community",
-    subheading: "See what LTX 2.3 can do and learn from other creators",
+    subheading: "See what LTX 2.5 and LTX 2.3 can do and learn from other creators",
     headerClass: "bg-orange-700 text-orange-100",
     links: [
       {
@@ -193,9 +223,9 @@ const sections: Section[] = [
         kind: "external",
       },
       {
-        title: "r/comfyui — LTX 2.3 Posts",
-        description: "ComfyUI community discussion filtered for LTX workflows, IC-LoRA setups, and generation tips.",
-        href: "https://www.reddit.com/r/comfyui/search/?q=ltx+2.3&sort=top",
+        title: "r/comfyui — LTX Posts",
+        description: "ComfyUI community discussion filtered for LTX 2.5 & LTX 2.3 workflows, IC-LoRA setups, and generation tips.",
+        href: "https://www.reddit.com/r/comfyui/search/?q=ltx&sort=top",
         kind: "external",
       },
       {
@@ -210,12 +240,12 @@ const sections: Section[] = [
     id: "research",
     emoji: "🔬",
     heading: "Research & Papers",
-    subheading: "The technical foundations behind LTX 2.3 and related video generation models",
+    subheading: "The technical foundations behind LTX 2.5, LTX 2.3, and related video generation models",
     headerClass: "bg-red-700 text-red-100",
     links: [
       {
         title: "Research Papers",
-        description: "Curated arXiv paper summaries with context on what each contribution means for LTX 2.3 users.",
+        description: "Curated arXiv paper summaries with context on what each contribution means for LTX 2.5 and LTX 2.3 users.",
         href: "/resources/research",
         kind: "internal",
       },
@@ -253,9 +283,9 @@ export default function ResourcesHubPage() {
       <Nav activeHref="/resources" />
 
       <section className="space-y-2">
-        <h1 className="text-3xl font-extrabold">LTX 2.3 Resources</h1>
+        <h1 className="text-3xl font-extrabold">LTX 2.5 &amp; LTX 2.3 Resources</h1>
         <p className="text-gray-400 max-w-2xl">
-          Everything in one place — organized by what you want to do. Pick a section, follow the links, and you&apos;ll find the right source without digging through five different sites.
+          Everything for LTX 2.5 and LTX 2.3 in one place — organized by what you want to do. Pick a section, follow the links, and you&apos;ll find the right source without digging through five different sites.
         </p>
       </section>
 

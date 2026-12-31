@@ -73,7 +73,7 @@ const hints: Record<string, string> = {
 };
 function loader(model: ModelVariant) {
   const category = getModelCategory(model);
-  if (model.id === "ltx23-ic-lora-hdr-emb") return "HDR scene embedding input";
+  if (model.id === "ltx23-ic-lora-hdr-emb" || model.id === "ltx25-ic-lora-sdr-to-hdr-emb") return "HDR scene embedding input";
   if (category === "checkpoint") {
     if (model.type === "gguf") return "Unet Loader (GGUF)";
     return getInstallFolder(category, model).includes("diffusion_models") ? "UNETLoader" : "CheckpointLoaderSimple";
