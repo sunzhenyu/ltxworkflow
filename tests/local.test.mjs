@@ -3256,17 +3256,19 @@ test("hybrid static + Supabase resource merge, pagination, fallback, and LTX 2.5
 
   // 2. Graceful degradation when Supabase throws/is offline
   const offlineList = await offlineResources.getResourceItems("tutorials", 1);
-  assert.equal(offlineList.total, 2);
+  assert.equal(offlineList.total, 4);
   assert.equal(offlineList.totalPages, 1);
   assert.deepEqual(
     offlineList.items.map((x) => x.slug),
     [
+      "ltx-2-5-multishot-prompting-and-synchronized-audio-guide",
+      "ltx-2-5-multiple-subject-and-audio-reference-msr-comfyui",
       "ltx-2-5-comfyui-official-workflows-t2v-i2v-flf2v-audio",
       "ltx-2-5-ic-lora-guide-layout-to-render-refine-alpha-restore-hdr",
     ],
   );
   const offlineCounts = await offlineResources.getResourceSectionCounts();
-  assert.equal(offlineCounts.tutorials, 2);
+  assert.equal(offlineCounts.tutorials, 4);
   assert.equal(offlineCounts.community, 0);
   assert.equal(
     (await offlineResources.getResourceItem("tutorials", "ltx-2-5-comfyui-official-workflows-t2v-i2v-flf2v-audio"))?.slug,
@@ -3328,16 +3330,18 @@ test("hybrid static + Supabase resource merge, pagination, fallback, and LTX 2.5
   });
 
   const mergedList = await onlineResources.getResourceItems("tutorials", 1);
-  assert.equal(mergedList.total, 3);
+  assert.equal(mergedList.total, 5);
   assert.deepEqual(
     mergedList.items.map((x) => x.slug),
     [
+      "ltx-2-5-multishot-prompting-and-synchronized-audio-guide",
+      "ltx-2-5-multiple-subject-and-audio-reference-msr-comfyui",
       "ltx-2-5-comfyui-official-workflows-t2v-i2v-flf2v-audio",
       "ltx-2-5-ic-lora-guide-layout-to-render-refine-alpha-restore-hdr",
       "legacy-ltx-23-tutorial",
     ],
   );
-  assert.notEqual(mergedList.items[0].title, "Stale DB Copy");
+  assert.notEqual(mergedList.items[2].title, "Stale DB Copy");
   // List select must not fetch heavy `content` column
   assert.ok(
     selectedColumns.some((c) => c.table === "tutorials" && !c.cols.includes("content") && c.cols !== "*"),
@@ -3357,7 +3361,7 @@ test("hybrid static + Supabase resource merge, pagination, fallback, and LTX 2.5
   assert.equal(dbItemHits, 1);
 
   const onlineCounts = await onlineResources.getResourceSectionCounts();
-  assert.equal(onlineCounts.tutorials, 3);
+  assert.equal(onlineCounts.tutorials, 5);
   assert.equal(onlineCounts.tools, 1);
 
   // 4. Verify /resources hub renders merged latest tutorials and merged counts
@@ -3369,14 +3373,14 @@ test("hybrid static + Supabase resource merge, pagination, fallback, and LTX 2.5
     "@/lib/resources": onlineResources,
   });
   const hubHtml = renderToStaticMarkup(await resourcesHub.default());
+  assert.ok(hubHtml.includes("ltx-2-5-multishot-prompting-and-synchronized-audio-guide"));
+  assert.ok(hubHtml.includes("ltx-2-5-multiple-subject-and-audio-reference-msr-comfyui"));
   assert.ok(hubHtml.includes("ltx-2-5-comfyui-official-workflows-t2v-i2v-flf2v-audio"));
-  assert.ok(hubHtml.includes("ltx-2-5-ic-lora-guide-layout-to-render-refine-alpha-restore-hdr"));
-  assert.ok(hubHtml.includes("legacy-ltx-23-tutorial"));
-  assert.ok(hubHtml.includes("3 published guides"));
+  assert.ok(hubHtml.includes("5 published guides"));
 
-  // 5. Verify the 2 new LTX 2.5 tutorials content, metadata, primary sources, and internal links
+  // 5. Verify all 4 static LTX 2.5 tutorials content, metadata, primary sources, and internal links
   const allStaticTutorials = staticResources.getStaticResourceItems("tutorials");
-  assert.equal(allStaticTutorials.length, 2);
+  assert.equal(allStaticTutorials.length, 4);
   const tutorialSlugs = allStaticTutorials.map((t) => t.slug);
   assert.equal(new Set(tutorialSlugs).size, tutorialSlugs.length, "Duplicate static tutorial slugs");
 
@@ -3505,5 +3509,236 @@ test("hybrid static + Supabase resource merge, pagination, fallback, and LTX 2.5
       onlineUrls.includes(`https://ltxworkflow.com/resources/tutorials/${slug}`),
       "Online sitemap missing tutorial: " + slug,
     );
+  }
+});
+
+test("Licon MSR V2, Unsloth Diffusers/torchao models, and 2027-01-02 LTX 2.5 tutorials", async () => {
+  const { renderToStaticMarkup } = resolve("react-dom/server");
+  const catalog = load("lib/models.ts");
+  const byId = Object.fromEntries(catalog.MODELS.map((m) => [m.id, m]));
+  const modelIds = new Set(catalog.MODELS.map((m) => m.id));
+  const common = {
+    "react/jsx-runtime": resolve("react/jsx-runtime"),
+    "next/link": "a",
+    "@/lib/models": catalog,
+    "@/components/Nav": () => null,
+    "@/components/Footer": () => null,
+  };
+  const modelsPage = load("app/models/page.tsx", {
+    ...common,
+    "@/components/VramMatcher": () => null,
+    "@/components/FileFinder": () => null,
+  }).default;
+  const detailMod = load("app/models/[id]/page.tsx", {
+    ...common,
+    "next/navigation": {},
+    "@/components/SetupNotes": load("components/SetupNotes.tsx", common),
+    "@/components/EmailSubscribe": () => null,
+    "@/components/CopyFilenameButton": () => null,
+  });
+  const detailPage = detailMod.default;
+  const modelsHtml = renderToStaticMarkup(modelsPage());
+
+  // 1. Licon MSR V2 (public Apache-2.0 ComfyUI custom-node LoRA)
+  const msr = byId["ltx25-licon-msr-v2"];
+  assert.ok(msr, "Missing ltx25-licon-msr-v2");
+  assert.equal(catalog.familyOf(msr), "2.5");
+  assert.equal(msr.type, "lora");
+  assert.equal(msr.gated, false);
+  assert.equal(msr.filename, "LTX-2.5-Licon-MSR-V2.safetensors");
+  assert.equal(msr.size, "2.22 GB");
+  assert.equal(
+    msr.hfUrl,
+    "https://huggingface.co/LiconStudio/LTX-2.5-Multiple-Subject-Reference/blob/main/LTX-2.5-Licon-MSR-V2.safetensors",
+  );
+  assert.ok(modelsHtml.includes('href="/models/ltx25-licon-msr-v2"'));
+  assert.ok(modelsHtml.includes("Community Multi-Reference &amp; Audio LoRAs"));
+
+  const msrHtml = renderToStaticMarkup(
+    await detailPage({ params: Promise.resolve({ id: "ltx25-licon-msr-v2" }) }),
+  );
+  assert.ok(msrHtml.includes("ComfyUI/models/loras/"));
+  assert.ok(msrHtml.includes("ComfyUI-LTX2.5-MSR IC-LoRA Loader"));
+  assert.ok(msrHtml.includes("Public listing"));
+  assert.ok(msrHtml.includes("/resources/tutorials/ltx-2-5-multiple-subject-and-audio-reference-msr-comfyui"));
+  const msrMeta = await detailMod.generateMetadata({
+    params: Promise.resolve({ id: "ltx25-licon-msr-v2" }),
+  });
+  assert.match(msrMeta.title, /LTX-2\.5-Licon-MSR-V2\.safetensors/);
+  assert.match(msrMeta.description, /models\/loras\//);
+
+  // 2. Unsloth Diffusers / torchao quants (explicitly NOT ComfyUI UNETLoader)
+  const diffusersQuants = [
+    {
+      id: "ltx25-unsloth-int8-convrot-diffusers",
+      filename: "LTX-2.5-INT8-ConvRot.safetensors",
+      size: "25.11 GB",
+      type: "int8",
+    },
+    {
+      id: "ltx25-unsloth-fp8-diffusers",
+      filename: "LTX-2.5-FP8.safetensors",
+      size: "19.06 GB",
+      type: "fp8",
+    },
+  ];
+  for (const item of diffusersQuants) {
+    const m = byId[item.id];
+    assert.ok(m, "Missing " + item.id);
+    assert.equal(catalog.familyOf(m), "2.5");
+    assert.equal(m.type, item.type);
+    assert.equal(m.runtime, "diffusers-torchao");
+    assert.equal(m.gated, false);
+    assert.equal(m.filename, item.filename);
+    assert.equal(m.size, item.size);
+    assert.equal(
+      m.hfUrl,
+      `https://huggingface.co/unsloth/LTX-2.5-FP8/blob/main/${item.filename}`,
+    );
+    assert.ok(modelsHtml.includes(`href="/models/${item.id}"`));
+
+    const html = renderToStaticMarkup(
+      await detailPage({ params: Promise.resolve({ id: item.id }) }),
+    );
+    assert.ok(html.includes("Diffusers / Python (torchao) only"), item.id + " runtime banner");
+    assert.ok(html.includes("unflatten_tensor_state_dict"), item.id + " torchao loader");
+    assert.ok(html.includes("/models/ltx25-distilled-int8"), item.id + " ComfyUI INT8 alt");
+    assert.ok(html.includes("/models/ltx25-unsloth-distilled-ud-q4kxl"), item.id + " ComfyUI GGUF alt");
+    assert.ok(!html.includes("Install path:</span> <span class=\"text-gray-200\">ComfyUI/models/diffusion_models/"), item.id + " must not show ComfyUI install path");
+
+    const meta = await detailMod.generateMetadata({
+      params: Promise.resolve({ id: item.id }),
+    });
+    assert.match(meta.title, /Diffusers \/ torchao setup/);
+    assert.match(meta.description, /not ComfyUI UNETLoader/);
+  }
+
+  // 3. Verify 2027-01-02 tutorials metadata, primary sources, internal links, and 4 + 27 = 31 pagination
+  const staticResources = load("lib/static-resources.ts");
+  const resourcesLib = load("lib/resources.ts", {
+    "@/lib/static-resources": staticResources,
+    "@/lib/supabase/server": {
+      createClient: async () => {
+        throw new Error("offline");
+      },
+    },
+  });
+
+  const tMultishot = staticResources.getStaticResourceItem(
+    "tutorials",
+    "ltx-2-5-multishot-prompting-and-synchronized-audio-guide",
+  );
+  const tMsr = staticResources.getStaticResourceItem(
+    "tutorials",
+    "ltx-2-5-multiple-subject-and-audio-reference-msr-comfyui",
+  );
+  assert.ok(tMultishot && tMsr, "Missing 2027-01-02 tutorials");
+  assert.ok(tMultishot.created_at.startsWith("2027-01-02T"));
+  assert.ok(tMsr.created_at.startsWith("2027-01-02T"));
+
+  for (const t of [tMultishot, tMsr]) {
+    assert.ok(t.title.length > 30);
+    assert.ok(t.excerpt.length > 50);
+    assert.ok(t.content.length > 2000);
+    assert.ok(t.seo_title && t.seo_description);
+    assert.ok(t.source_url && t.source_title);
+    assert.ok(t.tags.includes("ltx-2.5"));
+    for (const [, id] of t.content.matchAll(/\]\(\/models\/([a-z0-9-]+)\)/g)) {
+      assert.ok(modelIds.has(id), `Broken model link /models/${id} in ${t.slug}`);
+    }
+  }
+
+  for (const required of [
+    "https://docs.comfy.org/tutorials/video/ltx/ltx-2-5",
+    "https://huggingface.co/Lightricks/LTX-2.5",
+    "(/resources/tutorials/ltx-2-5-comfyui-official-workflows-t2v-i2v-flf2v-audio)",
+    "(/workflows)",
+    "(/generate)",
+    "(/models)",
+    "(/guide/ltx-2-5-comfyui)",
+    "Gemma 4 12B",
+  ]) {
+    assert.ok(tMultishot.content.includes(required), "Multishot tutorial missing: " + required);
+  }
+
+  for (const required of [
+    "https://huggingface.co/LiconStudio/LTX-2.5-Multiple-Subject-Reference",
+    "https://github.com/liconstudio/ComfyUI-LTX2.5-MSR",
+    "(/models/ltx25-licon-msr-v2)",
+    "(/models/ltx25-ic-lora-ingredients)",
+    "(/workflow-checker)",
+    "(/guide/ltx-2-5-vram-requirements)",
+    "audio_ref1",
+    "audio_ref2",
+    "LTXV Audio VAE Encode",
+    "LTXVCropGuides",
+  ]) {
+    assert.ok(tMsr.content.includes(required), "MSR tutorial missing: " + required);
+  }
+
+  // Simulate 4 static tutorials + 27 historical Supabase tutorials = 31 total across 3 pages (12, 12, 7)
+  const staticAll = staticResources.getStaticResourceItems("tutorials");
+  const historical27 = Array.from({ length: 27 }, (_, i) => {
+    const day = String(27 - i).padStart(2, "0");
+    return {
+      id: `hist-${i + 1}`,
+      slug: `historical-tutorial-${String(i + 1).padStart(2, "0")}`,
+      title: `Historical Tutorial ${i + 1}`,
+      excerpt: "Historical excerpt",
+      content: "Historical body",
+      tags: ["ltx-2.3"],
+      author_name: "ltx workflow",
+      source_url: null,
+      source_title: null,
+      source_published_at: null,
+      video_url: null,
+      created_at: `2026-07-${day}T00:00:00.000Z`,
+      is_published: true,
+      seo_title: null,
+      seo_description: null,
+    };
+  });
+  const p1 = resourcesLib.mergeAndPaginateResources(staticAll, historical27, 1, 12);
+  const p2 = resourcesLib.mergeAndPaginateResources(staticAll, historical27, 2, 12);
+  const p3 = resourcesLib.mergeAndPaginateResources(staticAll, historical27, 3, 12);
+  assert.equal(p1.total, 31);
+  assert.equal(p1.totalPages, 3);
+  assert.equal(p1.items.length, 12);
+  assert.equal(p2.items.length, 12);
+  assert.equal(p3.items.length, 7);
+  assert.deepEqual(
+    p1.items.slice(0, 4).map((x) => x.slug),
+    [
+      "ltx-2-5-multishot-prompting-and-synchronized-audio-guide",
+      "ltx-2-5-multiple-subject-and-audio-reference-msr-comfyui",
+      "ltx-2-5-comfyui-official-workflows-t2v-i2v-flf2v-audio",
+      "ltx-2-5-ic-lora-guide-layout-to-render-refine-alpha-restore-hdr",
+    ],
+  );
+  const combined = [...p1.items, ...p2.items, ...p3.items].map((x) => x.slug);
+  assert.equal(new Set(combined).size, 31);
+
+  // 4. Verify sitemap includes all 3 new models and all 4 static tutorials without duplicates
+  const publicPages = JSON.parse(read("lib/public-pages.json"));
+  const sitemapMod = load("app/sitemap.ts", {
+    "@/lib/public-pages.json": publicPages,
+    "@/lib/models": catalog,
+    "@/lib/static-resources": staticResources,
+    "@/lib/supabase/server": {
+      createClient: async () => {
+        throw new Error("offline");
+      },
+    },
+  });
+  const urls = (await sitemapMod.default()).map((e) => e.url);
+  assert.equal(new Set(urls).size, urls.length);
+  for (const expected of [
+    "https://ltxworkflow.com/models/ltx25-licon-msr-v2",
+    "https://ltxworkflow.com/models/ltx25-unsloth-int8-convrot-diffusers",
+    "https://ltxworkflow.com/models/ltx25-unsloth-fp8-diffusers",
+    "https://ltxworkflow.com/resources/tutorials/ltx-2-5-multishot-prompting-and-synchronized-audio-guide",
+    "https://ltxworkflow.com/resources/tutorials/ltx-2-5-multiple-subject-and-audio-reference-msr-comfyui",
+  ]) {
+    assert.ok(urls.includes(expected), "Sitemap missing: " + expected);
   }
 });

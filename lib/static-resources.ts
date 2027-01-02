@@ -263,8 +263,321 @@ Before queuing a heavy tiled or two-stage IC-LoRA run, drop your exported ComfyU
 - [Lightricks/ComfyUI-LTXVideo Official Nodes (GitHub)](https://github.com/Lightricks/ComfyUI-LTXVideo)
 `;
 
+const TUTORIAL_MULTISHOT_PROMPTING_CONTENT = `> **Editor's Note:** Every prompting principle in this guide is grounded directly in [ComfyUI's official LTX-2.5 documentation](https://docs.comfy.org/tutorials/video/ltx/ltx-2-5), the [ComfyUI LTX-2.5 DFR guide](https://docs.comfy.org/tutorials/video/ltx/ltx-2-5-dfr), the [Lightricks/LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5) model card, and [Lightricks' official LTX-2 prompting guide](https://docs.ltx.video/open-source-model/usage-guides/prompting-guide). We do not claim unverified GPU generation speeds or peak-VRAM benchmarks.
+
+LTX 2.5 introduces two workflow-changing upgrades for prompt writers: a custom **Gemma 4 12B** text encoder (with its projection layer bundled into the checkpoint) and **native multishot generation** alongside synchronized audio-video synthesis.
+
+If you still prompt LTX 2.5 with comma-separated quality tags (\`4k, cinematic, masterpiece, ultra-detailed\`), you leave most of Gemma 4's comprehension unused — and often trigger abrupt visual drift or silent clips. Writing a chronological, director-style paragraph that specifies shot transitions, physical acting, and audio cues unlocks connected multi-shot sequences and clean lip-synced dialogue in a single pass.
+
+---
+
+## Why Gemma 4 12B Prefers Director Prose Over Tag Stacks
+
+In LTX 2.5, Lightricks replaced Gemma 3 12B with a custom **Gemma 4 12B** encoder ([\`gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors\`](/models/ltx25-gemma4-int8) or BF16) specifically trained to hold complex multi-clause descriptions together — tracking multiple subjects, wardrobe details, spatial relationships, camera moves, lighting, and spoken lines without dropping later clauses.
+
+| Prompt Style | What Happens in LTX 2.5 | Why |
+| --- | --- | --- |
+| **Tag stack** (\`cyberpunk, neon, 8k, dramatic, woman talking\`) | Generic framing, unstable camera, vague or garbled audio | Quality buzzwords do not describe physical lighting, lens behavior, or exact spoken words |
+| **Screenplay sluglines or bullet lists** (\`Shot 1: ... / Shot 2: ...\`) | Inconsistent cuts or ignored later beats | Official LTX-2.5 guidance favors one continuous chronological paragraph joined by explicit editing transitions |
+| **Chronological director prose** (shot scale → scene → action → camera → audio → explicit cut → next shot) | Coherent multi-shot continuity, clear subject identity, synced speech and ambience | Matches how Gemma 4 12B parses temporal order, physical cause-and-effect, and audio-visual alignment |
+
+### Optional Prompt Enhancer vs Hand-Written Prompts
+
+ComfyUI's official T2V, I2V, and FLF2V templates include an optional \`prompt_enhance\` toggle (powered by \`gemma4_e2b_it_int8_convrot.safetensors\`, ~5 GB, **off by default**).
+
+- **Leave \`prompt_enhance\` off** when you already wrote a detailed multi-shot paragraph or exact quoted dialogue — the enhancer rewrites and expands your text before diffusion, which can alter exact wording or cut timing.
+- **Turn \`prompt_enhance\` on** only when testing a 1-sentence seed idea and you accept the extra ~5 GB encoder load and pre-diffusion latency noted in ComfyUI's documentation.
+
+---
+
+## Structuring 2–4 Connected Shots in One Generation Pass
+
+Even though you should **plan** your clip like a 2–4 shot list before typing, official Lightricks prompting guidance recommends **writing the final prompt as one flowing chronological paragraph** joined by explicit cinematic cut phrasing (such as *"A hard cut transitions to..."*, *"A match cut reveals..."*, or *"The edit cuts sharply to..."*).
+
+### The 6-Part Shot Checklist (Repeat After Every Cut)
+
+For every shot inside your paragraph, cover these six elements in order:
+
+1. **Shot scale & framing:** Wide establishing shot, medium two-shot, over-the-shoulder, tight close-up.
+2. **Environment & lighting continuity:** Time of day, practical light sources, weather, surface textures, and color palette.
+3. **Subject identity & physical acting:** Specific wardrobe, age/appearance anchors, and visible physical cues (narrowed eyes, shoulder drop, hand grip) instead of abstract mood words.
+4. **Chronological action:** Active verbs unfolding moment by moment.
+5. **Camera behavior:** Static tripod, slow push-in, gentle handheld drift, pan, or dolly out relative to the subject.
+6. **Synchronized audio state:** Exact spoken dialogue in quotation marks, vocal tone, foley/ambient bed, and whether sound carries over or changes at the cut.
+
+### Reusable 3-Shot Director Template
+
+Use this bracketed skeleton to draft 2–4 shots, then delete the labels so the final prompt reads as one continuous paragraph:
+
+\`\`\`text
+[Shot 1 — Establish]: A [wide/medium] shot of [location, lighting, atmosphere]. [Character A, exact wardrobe & features] [opening physical action] as the camera [slow push-in / steady tracking move]. [Ambient soundscape and opening foley].
+
+[Cut 1 → Shot 2 — Reaction / Dialogue]: A hard cut transitions to a [close-up / over-the-shoulder shot] of [re-identify Character A or introduce Character B in the same lighting]. [Physical micro-expression and hand/head movement] before [he/she] speaks in a [vocal tone/accent], saying, "[Short natural line of dialogue]." [State whether ambient audio continues underneath or drops for the close-up].
+
+[Cut 2 → Shot 3 — Insert / Payoff]: A hard cut moves to a [tight insert / wider two-shot] showing [key prop or both subjects in the shared space] under the same [lighting anchor], while the camera [holds still / pulls back slowly]. [Closing foley sound, reply line in quotes, or musical swell].
+\`\`\`
+
+### Complete Copy-Ready Multi-Shot Example (T2V)
+
+\`\`\`text
+A wide establishing shot inside a dimly lit late-night ramen bar shows rain streaking down the glass window while warm tungsten lanterns reflect across the wet wooden counter. A chef in a faded navy apron ladles steaming broth into a ceramic bowl as the camera slowly pushes forward; steady rain against the glass, simmering broth, and the soft clink of ceramic fill the room. A hard cut transitions to a medium close-up of a tired courier in a dark olive rain jacket sitting at the same wooden counter under the warm lantern glow, wiping raindrops from his sleeve before looking up with a slight nod and saying in a quiet, raspy voice, "Extra chili oil, please," while the rain softens slightly in the background. A hard cut moves to a tight close-up of the chef's weathered hands setting the steaming bowl down beside a small glass jar of red chili oil, the ceramic tapping cleanly against the wood as the chef replies in a warm baritone, "On the house tonight."
+\`\`\`
+
+### Workflow Compatibility & Frame Budget Notes
+
+- **Use standard T2V / I2V for multi-shot cuts:** If you are running **Diffusion Fidelity Rendering (DFR)**, ComfyUI's official DFR documentation specifically recommends prompting **one continuous shot** rather than cuts, because DFR builds the video around a grid of generated keyframes.
+- **Give multi-shot clips enough frame runway:** Keep frame counts on \`8k + 1\` (for example \`121\` or \`145\` frames at 24 fps, roughly 5–6 seconds) so 2–3 shots have room to breathe without rushing dialogue. In pipelines that support it, the optional [\`ltx-2.5-duration-head-bf16.safetensors\`](/models/ltx25-duration-head) patch can predict clip duration from your prompt automatically.
+- **Image-to-Video (I2V) rule:** Per ComfyUI's official LTX-2.5 docs, **do not re-describe static objects already visible in your start image**. Start with a continuity anchor (for example, *"Use the provided start image as the first frame..."*) and spend your tokens on motion, cuts, camera movement, and sound.
+- **Static-camera drift trick (FLF2V):** Text like *"static tripod camera"* alone does not always prevent slow drift. ComfyUI's official FLF2V guide recommends loading the **same image** as both First Frame and Last Frame and lowering \`strength\` on the \`LTXVAddGuide\` node with \`frame_idx = -1\` from \`0.7\` down to around \`0.3\` so the subject moves freely while both ends anchor the framing.
+
+---
+
+## Writing Synchronized Audio: Dialogue, Lip-Sync, Ambience & Cut Transitions
+
+When [\`ltx-2.5-audio-vae-bf16.safetensors\`](/models/ltx25-audio-vae) is loaded alongside your LTX 2.5 transformer and Video VAE, the model synthesizes video and audio jointly in the same pass. Look at Lightricks' own official README prompt example for how tightly physical cues and sound are braided together:
+
+> *"As he looks straight at the camera, a quick sniff sound is heard, and then he speaks with a deep male voice and a satisfied tone, saying, 'I think it's so good.' ... After a brief pause, another short, audible sniff is heard. The man then continues to speak, his voice maintaining the same quality..."*
+
+Follow four concrete audio rules from the official documentation:
+
+1. **Always quote exact spoken words:** Put dialogue inside quotation marks (\`"..."\`) and keep sentences short enough to fit your clip duration cleanly. For multi-sentence delivery, break lines into short quoted beats separated by physical pauses (an inhale, a glance away, a hand gesture) so lip-sync stays natural.
+2. **Specify voice texture and language/accent:** Name the speaker's register, pacing, and delivery (*"a calm alto voice"*, *"a brisk British accent"*, *"whispering softly"*) rather than leaving vocal identity blank.
+3. **Layer foley and room tone explicitly:** Name physical sound sources that match visible motion — footsteps on wet gravel, a lighter click, porcelain tapping wood, distant traffic hum, soft piano chords — so audio latches onto real on-screen events.
+4. **State the audio behavior at every cut:** Tell the model whether the ambient bed or music **continues smoothly across the cut** (L-cut / J-cut continuity) or **shifts abruptly** to match the new camera distance or location (for example, muffled street traffic dropping out when cutting inside a quiet hallway).
+
+---
+
+## Common LTX 2.5 Prompting Mistakes & Fast Fixes
+
+| Symptom | Likely Prompt or Graph Cause | Practical Fix |
+| --- | --- | --- |
+| **Multi-shot cuts morph instead of cutting cleanly** | Used numbered bullet lists, vague *"then we see..."* phrasing, or ran cuts inside the single-take DFR template | Switch to standard T2V/I2V, write one continuous paragraph, and insert explicit cut language (*"A hard cut transitions to..."*) followed by the new shot scale |
+| **Character clothing or lighting drifts after Cut 2** | Failed to re-identify the subject and shared light source after the cut | Repeat 2–3 core anchors after every cut (e.g., *"the same courier in the dark olive rain jacket under the warm tungsten lantern"*) |
+| **Flat or robotic facial acting** | Prompt used abstract emotion labels (*"she feels devastated"*) | Replace emotion words with visible physical cues (*"her brows knit together, her lips press tight, and she exhales slowly while looking down"*) |
+| **Missing audio or broken dialogue timing** | Missing \`ltx-2.5-audio-vae-bf16.safetensors\`, unquoted speech, or too many words crammed into a 5-second clip | Verify Audio VAE is loaded in \`VAELoader\`, quote spoken lines, trim word count to ~10–15 words per 5 seconds, and add physical pauses |
+| **I2V ignores motion or re-invents the start frame** | Prompt spent most tokens re-describing static background details from the input still | Anchor the start frame briefly and describe only what changes next: subject motion, camera trajectory, and sound |
+| **Camera slowly drifts on a locked-off shot** | Relied solely on *"static camera"* text | Use ComfyUI's FLF2V workflow with the same image on both ends and lower \`LTXVAddGuide\` (\`frame_idx = -1\`) \`strength\` to ~\`0.3\` |
+
+---
+
+## Put Your Prompts to Work
+
+- **Match your ComfyUI template & folder layout:** [LTX 2.5 Official ComfyUI Workflows: T2V, I2V, FLF2V & Synchronized Audio Guide](/resources/tutorials/ltx-2-5-comfyui-official-workflows-t2v-i2v-flf2v-audio)
+- **Download ready-to-configure local presets:** [LTX 2.5 & 2.3 Workflows](/workflows) · [LTX 2.5 Model Downloads](/models)
+- **Need multi-character visual + dual-speaker voice locking?** Read our [LTX 2.5 Licon MSR V2 ComfyUI Guide](/resources/tutorials/ltx-2-5-multiple-subject-and-audio-reference-msr-comfyui)
+- **Full installation & hosted options:** [LTX 2.5 ComfyUI Setup Guide](/guide/ltx-2-5-comfyui) · [Online Video Generator](/generate)
+
+---
+
+## Sources
+
+- [ComfyUI Official Docs — LTX-2.5 in ComfyUI: Video, Audio, and Multishot Workflows](https://docs.comfy.org/tutorials/video/ltx/ltx-2-5)
+- [ComfyUI Official Docs — LTX-2.5 DFR: Image to Video with Audio](https://docs.comfy.org/tutorials/video/ltx/ltx-2-5-dfr)
+- [Lightricks/LTX-2.5 Official Model Card (Hugging Face)](https://huggingface.co/Lightricks/LTX-2.5)
+- [Lightricks Official LTX-2 / LTX-2.5 Prompting Guide](https://docs.ltx.video/open-source-model/usage-guides/prompting-guide)
+`;
+
+const TUTORIAL_LICON_MSR_V2_CONTENT = `> **Editor's Note:** Every filename, disk size, node registration ID, slot rule, and limitation below is verified firsthand from [LiconStudio/LTX-2.5-Multiple-Subject-Reference](https://huggingface.co/LiconStudio/LTX-2.5-Multiple-Subject-Reference), its bundled \`LTX2.5-MSR-sample-workflow-V2.json\`, and [liconstudio/ComfyUI-LTX2.5-MSR](https://github.com/liconstudio/ComfyUI-LTX2.5-MSR) (v1.2.2). **We have not run local GPU FPS or peak-VRAM benchmarks for Licon MSR V2 on this site** — treat VRAM tiers as planning estimates and check [LTX 2.5 VRAM Requirements](/guide/ltx-2-5-vram-requirements) before sizing a local run.
+
+Prompting LTX 2.5 with Gemma 4 holds scene continuity well on its own, but keeping **multiple specific characters, outfits, props, locations, and voices** locked across complex scenes requires visual and audio conditioning.
+
+**Licon MSR V2** ([\`LTX-2.5-Licon-MSR-V2.safetensors\`](/models/ltx25-licon-msr-v2), 2.22 GB, Apache 2.0, public) is a community Multiple Subject Reference IC-LoRA for LTX 2.5 (\`arXiv:2609.18393\`) that supports **up to 5 separate visual references** and **up to 2 speaker voice references** in ComfyUI.
+
+---
+
+## What Licon MSR V2 Solves (and What Changed From V1)
+
+Licon MSR encodes each reference image into LTX 2.5's latent space, adds a learned Fourier-MLP **slot embedding** (\`reference_slot_embedding.*\`), and prepends those reference tokens at consecutive negative temporal offsets so LTX 2.5's native self-attention can retrieve each character, outfit, prop, or location on demand.
+
+Compared with the earlier image-only V1 checkpoint (\`LTX-2.5-Licon-MSR-V1.safetensors\`, 1.31 GB), **Licon MSR V2** (2.22 GB) adds:
+
+- **Dual-speaker audio references (\`audio_ref1\` / \`audio_ref2\`):** Pair up to two voice samples with \`pic1\` and \`pic2\` using learned audio slot embeddings (\`reference_audio_slot_embedding.*\`).
+- **Cleaner multi-subject motion & staging:** Reduced clipping and interpenetration between subjects, more natural (less rigid) character motion, and fewer unintended duplications of reference objects.
+- **Better camera & cut behavior:** More varied camera movement and framing, plus more coherent shot transitions with fewer erratic cuts.
+
+> **Documented V2 audio caveat (from the official Hugging Face model card):** Environmental sound generation currently requires **background music inside the voice-reference audio**. Without it, environmental/ambient sounds may not generate properly.
+
+---
+
+## Required Custom Nodes & Model File Placement
+
+### 1. Install \`ComfyUI-LTX2.5-MSR\` (v1.2.2+)
+
+Clone or place [\`liconstudio/ComfyUI-LTX2.5-MSR\`](https://github.com/liconstudio/ComfyUI-LTX2.5-MSR) into:
+
+\`\`\`text
+ComfyUI/custom_nodes/ComfyUI-LTX2.5-MSR
+\`\`\`
+
+Update ComfyUI to a build with native LTX 2.5 AV nodes and restart ComfyUI completely. Per the plugin README, no extra Python packages are required beyond ComfyUI's native LTX dependencies. *(Note: the bundled \`LTX2.5-MSR-sample-workflow-V2.json\` also uses KJNodes, rgthree, and PromptRelay helper nodes, while core MSR conditioning itself needs only \`ComfyUI-LTX2.5-MSR\` plus native ComfyUI nodes.)*
+
+Since v1.2.0, the extension registers **only two unified nodes** — the older three standalone \`ComfyUILTX25MSRAVref...\` nodes were removed and must be replaced in legacy graphs:
+
+- \`ComfyUI-LTX2.5-MSR IC-LoRA Loader\` (\`ComfyUILTX25MSRICLoRALoader\`)
+- \`ComfyUI-LTX2.5-MSR Multi-Reference Guide\` (\`ComfyUILTX25MSRMultiReferenceGuide\`)
+
+### 2. Required Model Files & Folders
+
+Even though \`LiconStudio/LTX-2.5-Multiple-Subject-Reference\` itself is **public (not gated)**, MSR V2 is an adapter on top of LTX 2.5 — you still need the base LTX 2.5 weights (the official V2 sample workflow uses gated BF16 weights from \`Lightricks/LTX-2.5\`; you can also run ComfyUI's official INT8 convrot weights if you have less VRAM).
+
+| Role | Model File | Access | Target ComfyUI Folder |
+| --- | --- | --- | --- |
+| **MSR V2 IC-LoRA** | [\`LTX-2.5-Licon-MSR-V2.safetensors\`](/models/ltx25-licon-msr-v2) (2.22 GB) | Public (Apache 2.0) | \`ComfyUI/models/loras/\` |
+| **Base LTX 2.5 Transformer** | [\`ltx-2.5-22b-distilled-transformer-bf16.safetensors\`](/models/ltx25-distilled-bf16) (42.02 GB) or [\`comfy-int8-convrot\`](/models/ltx25-distilled-int8) (21.50 GB) | Gated (\`Lightricks/LTX-2.5\`) | \`ComfyUI/models/diffusion_models/\` |
+| **Gemma 4 12B Text Encoder** | [\`gemma4-12b-with-proj-ltx-2.5-bf16.safetensors\`](/models/ltx25-gemma4-bf16) or [\`comfy-int8-convrot\`](/models/ltx25-gemma4-int8) | Gated (\`Lightricks/LTX-2.5\`) | \`ComfyUI/models/text_encoders/\` |
+| **Video VAE** | [\`ltx-2.5-video-vae-bf16.safetensors\`](/models/ltx25-video-vae) (1.47 GB) | Gated (\`Lightricks/LTX-2.5\`) | \`ComfyUI/models/vae/\` |
+| **Audio VAE** | [\`ltx-2.5-audio-vae-bf16.safetensors\`](/models/ltx25-audio-vae) (364.87 MB) | Gated (\`Lightricks/LTX-2.5\`) | \`ComfyUI/models/vae/\` |
+| **Spatial Upscaler x2** *(two-stage)* | [\`ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors\`](/models/ltx25-spatial-upscaler-x2) (995.78 MB) | Gated (\`Lightricks/LTX-2.5\`) | \`ComfyUI/models/latent_upscale_models/\` |
+
+*Path tip:* The sample V2 workflow stores \`ltx2.5\\LTX-2.5-Licon-MSR-V2.safetensors\` in its LoRA dropdown. Either place the file directly in \`ComfyUI/models/loras/\` and reselect it in \`ComfyUILTX25MSRICLoRALoader\`, or create a \`models/loras/ltx2.5/\` subfolder — you can verify every filename mismatch beforehand in our browser-local [ComfyUI Workflow Checker](/workflow-checker).
+
+---
+
+## Wiring 5 Visual Slots & 2 Speaker Audio References
+
+### Node Graph Flow
+
+\`\`\`text
+Native LTX-2.5 model loader (UNETLoader)
+  → ComfyUI-LTX2.5-MSR IC-LoRA Loader
+      ├── model          → native guider / sampler
+      └── msr_parameters → Multi-Reference Guide
+
+LoadAudio (Speaker 1) → LTXV Audio VAE Encode (Audio VAE) → Guide.audio_ref1  (paired with pic1)
+LoadAudio (Speaker 2) → LTXV Audio VAE Encode (Audio VAE) → Guide.audio_ref2  (paired with pic2)
+
+Positive/negative conditioning + Video VAE + EmptyLTXVLatentVideo (video-only, batch=1)
+  + pic1 (required), pic2–pic4 (optional), background (optional)
+  + msr_parameters + optional audio_ref1 / audio_ref2
+  → ComfyUI-LTX2.5-MSR Multi-Reference Guide (reference_frames = 25 or 33)
+  → LTXVConcatAVLatent (join with LTXVEmptyLatentAudio)
+  → native LTX-2.5 sampler
+  → LTXVSeparateAVLatent
+  → LTXVCropGuides   # REQUIRED to strip negative-time reference slots before video decode
+  → VAEDecode / VAEDecodeTiled + LTXVAudioVAEDecode
+\`\`\`
+
+### Critical Slot Rules & Parameter Boundaries
+
+1. **Fixed 5-slot visual order:** Inputs are processed in strict order: \`pic1\`, \`pic2\`, \`pic3\`, \`pic4\`, \`background\`. For image-only runs, omitted optional slots are skipped and slot IDs pack consecutively.
+2. **Contiguous pictures required when audio is attached:** When connecting \`audio_ref1\` or \`audio_ref2\`, numbered pictures must be contiguous (\`pic1..picN\`) and each \`audio_refN\` must have its matching \`picN\` connected (\`audio_ref1 → pic1\`, \`audio_ref2 → pic2\`; a third audio input remains hidden in the UI).
+3. **Sparse absolute audio time windows (5 s default):** Missing audio inputs **do not** insert silence tokens and **do not** shift later speakers into earlier slots. Each audio slot occupies a 5-second window with a 0.04 s end margin (read from checkpoint metadata), right-aligned inside its window and truncated from the tail if longer. For example, with \`pic1\`, \`pic2\`, \`pic3\`, and \`background\` connected and only \`audio_ref2\` supplied:
+   - \`pic1\`: empty window \`[-20.04, -15.04]\`
+   - \`audio_ref2\`: active window \`[-15.04, -10.04]\` (end aligned at \`-10.04\`)
+   - \`pic3\`: empty window \`[-10.04, -5.04]\`
+   - \`background\`: empty window \`[-5.04, -0.04]\`
+   - Target generated audio starts cleanly at \`0\`.
+4. **\`reference_frames\` (\`25\` or \`33\`, default \`33\`):** Both values work for MSR and AVref checkpoints and do not alter audio slot width or timing coordinates — compare 25 vs 33 on your scene.
+5. **Do not stack native \`LTXVReferenceAudio\`:** Per \`README-AVref.md\`, chaining native \`LTXVReferenceAudio\` overwrites \`ref_audio\`. Always feed native \`LTXV Audio VAE Encode\` directly into \`Guide.audio_ref1\` / \`audio_ref2\`.
+6. **Video-only latent & batch size 1:** Connect the guide to the **video-only** latent (\`[B, 128, F, H, W]\`) **before** \`LTXVConcatAVLatent\`. Passing a combined AV latent or batch size > 1 fails validation.
+7. **Always run \`LTXVCropGuides\` after sampling:** Reference audio slots are stripped automatically at output, but visual reference slots remain prepended until \`LTXVCropGuides\` removes them before \`VAEDecode\`.
+8. **Two-stage latent upscaling:** Separate AV latent and crop Stage 1 guides → upscale video latent with \`LTXVLatentUpsampler\` → apply a **second** \`ComfyUILTX25MSRMultiReferenceGuide\` reusing the same image references and the **already-encoded** \`audio_ref1\`/\`audio_ref2\` latents → rejoin AV latent → run low-noise refinement → run \`LTXVCropGuides\` again. Never substitute \`LTXVImgToVideoInplace\`, which re-encodes pixel frames and overwrites the upscaled latent.
+
+### Prompting Tips for Multi-Subject Scenes
+
+- Use explicit, consistent slot labels in your prompt: **\`Image 1\`**, **\`Image 2\`**, **\`Image 3\`**, etc.
+- Explicitly state which image supplies each **character, outfit, prop, or background**, plus their spatial arrangement and interaction.
+- When using \`audio_ref1\` / \`audio_ref2\`, tie each speaker's quoted dialogue directly to the matching \`Image 1\` / \`Image 2\` subject. For full dialogue and cut-transition syntax, see our [LTX 2.5 Multi-Shot Prompting & Synchronized Audio Guide](/resources/tutorials/ltx-2-5-multishot-prompting-and-synchronized-audio-guide).
+
+---
+
+## Licon MSR V2 vs Official Lightricks \`Ingredients\` IC-LoRA
+
+Both adapters solve multi-element consistency in LTX 2.5, but they expect completely different inputs and ComfyUI nodes:
+
+| Dimension | Licon MSR V2 ([\`ltx25-licon-msr-v2\`](/models/ltx25-licon-msr-v2)) | Lightricks \`Ingredients\` IC-LoRA ([\`ltx25-ic-lora-ingredients\`](/models/ltx25-ic-lora-ingredients)) |
+| --- | --- | --- |
+| **Publisher & License** | Community (\`LiconStudio\`, Apache 2.0, **public / ungated**) | Official (\`Lightricks\`, LTX-2.x Community License, **gated**) |
+| **Disk Size** | 2.22 GB | 1.31 GB |
+| **Visual Reference Input** | Up to **5 separate image slots** (\`pic1\`–\`pic4\` + \`background\`) with learned per-slot embeddings | **1 single composite reference sheet** (collage inventorying characters, props, and location) |
+| **Voice / Audio Reference** | **Yes** — up to 2 speakers (\`audio_ref1\` / \`audio_ref2\`) bound to \`pic1\` / \`pic2\` | **No** (visual reference sheet only) |
+| **Required ComfyUI Nodes** | Custom node [\`ComfyUI-LTX2.5-MSR\`](https://github.com/liconstudio/ComfyUI-LTX2.5-MSR) + native LTX 2.5 AV nodes | Official \`ComfyUI-LTXVideo\` IC-LoRA workflow |
+| **Prompt Style** | Consistent \`Image 1\` / \`Image 2\` / \`Image 3\` labels describing roles and interactions | Two-part \`Reference sheet: ... / Generated video: ...\` caption |
+| **When to Pick** | Multi-character dialogue scenes, separate clean character/background cutouts, or voice-locked actors | Quick single-collage inventory control with official Lightricks weights and no extra MSR plugin |
+
+---
+
+## Common Errors & Memory Planning
+
+- **\`This LoRA does not contain reference_slot_embedding weights\`:** You selected a standard LoRA (or Lightricks IC-LoRA) inside \`ComfyUILTX25MSRICLoRALoader\`. Select \`LTX-2.5-Licon-MSR-V2.safetensors\` instead.
+- **\`Invalid input: lora_name\`:** The workflow JSON references a subfolder prefix (\`ltx2.5\\...\`) that does not match your local \`ComfyUI/models/loras/\` layout. Drop the JSON into our [ComfyUI Workflow Checker](/workflow-checker) to audit every model path before queuing.
+- **Reference portraits appear at the start of the decoded MP4:** Missing \`LTXVCropGuides\` between \`LTXVSeparateAVLatent\` and \`VAEDecode\`.
+- **Hardware & VRAM reality check:** Adding up to 5 reference images and 2 audio latents increases sequence tokens and activation memory compared with a single-prompt T2V pass. Because we have **not** benchmarked MSR V2 locally across GPUs, do not assume a fixed GB cutoff — start at a modest resolution/frame count with tiled VAE encoding/decoding enabled (\`use_tiled_encode\` + \`VAEDecodeTiled\`), consider INT8 convrot base weights instead of BF16, and review our [LTX 2.5 VRAM Requirements](/guide/ltx-2-5-vram-requirements) planning guide.
+
+---
+
+## Sources
+
+- [LiconStudio/LTX-2.5-Multiple-Subject-Reference Model Card & V2 Workflow (Hugging Face)](https://huggingface.co/LiconStudio/LTX-2.5-Multiple-Subject-Reference)
+- [liconstudio/ComfyUI-LTX2.5-MSR Custom Node Documentation (GitHub)](https://github.com/liconstudio/ComfyUI-LTX2.5-MSR)
+- [ComfyUI-LTX2.5-MSR AVref Audio Reference Specification (GitHub)](https://github.com/liconstudio/ComfyUI-LTX2.5-MSR/blob/main/README-AVref.md)
+- [MSR: Multiple Subject Reference for Video Generation (arXiv:2609.18393)](https://arxiv.org/abs/2609.18393)
+- [Lightricks/LTX-2.5-22b-IC-LoRA-Ingredients Model Card (Hugging Face)](https://huggingface.co/Lightricks/LTX-2.5-22b-IC-LoRA-Ingredients)
+`;
+
 export const STATIC_RESOURCES: Record<ResourceSection, readonly ResourceItem[]> = {
   tutorials: [
+    {
+      id: "static-tutorial-ltx-2-5-multishot-prompting-audio",
+      slug: "ltx-2-5-multishot-prompting-and-synchronized-audio-guide",
+      title:
+        "LTX 2.5 Multi-Shot Prompting & Synchronized Audio Guide (Gemma 4 Shot-List Structure)",
+      excerpt:
+        "How to write chronological director-style prompts for LTX 2.5's Gemma 4 12B encoder: 2–4 connected shots with explicit cut transitions, quoted lip-synced dialogue, soundscape continuity across cuts, and DFR/I2V/FLF2V pitfalls.",
+      content: TUTORIAL_MULTISHOT_PROMPTING_CONTENT,
+      tags: [
+        "ltx-2.5",
+        "prompting",
+        "multishot",
+        "audio",
+        "gemma-4",
+        "comfyui",
+        "dialogue",
+      ],
+      author_name: "ltx workflow",
+      source_url: "https://docs.comfy.org/tutorials/video/ltx/ltx-2-5",
+      source_title:
+        "ComfyUI Official LTX-2.5 Docs & Lightricks LTX-2.5 Prompting Guide",
+      source_published_at: "2027-01-02T00:00:00.000Z",
+      video_url: null,
+      created_at: "2027-01-02T09:00:00.000Z",
+      is_published: true,
+      seo_title:
+        "LTX 2.5 Multi-Shot Prompting & Synchronized Audio Guide (Gemma 4)",
+      seo_description:
+        "Write better LTX 2.5 prompts for Gemma 4 12B: single-paragraph multi-shot cut structure, quoted dialogue & audio transitions, FLF2V static camera tips, and common mistakes.",
+    },
+    {
+      id: "static-tutorial-ltx-2-5-licon-msr-v2-comfyui",
+      slug: "ltx-2-5-multiple-subject-and-audio-reference-msr-comfyui",
+      title:
+        "LTX 2.5 Multiple Subject & Dual-Speaker Audio Reference (Licon MSR V2) in ComfyUI",
+      excerpt:
+        "Step-by-step ComfyUI guide to Licon MSR V2 (Apache 2.0): installing ComfyUI-LTX2.5-MSR, wiring up to 5 visual slots + 2 speaker audio references (audio_ref1/audio_ref2), LTXVCropGuides, and comparing with Lightricks Ingredients.",
+      content: TUTORIAL_LICON_MSR_V2_CONTENT,
+      tags: [
+        "ltx-2.5",
+        "comfyui",
+        "msr",
+        "multi-reference",
+        "audio-reference",
+        "ic-lora",
+        "character-consistency",
+      ],
+      author_name: "ltx workflow",
+      source_url:
+        "https://huggingface.co/LiconStudio/LTX-2.5-Multiple-Subject-Reference",
+      source_title:
+        "LiconStudio/LTX-2.5-Multiple-Subject-Reference & ComfyUI-LTX2.5-MSR",
+      source_published_at: "2027-01-02T00:00:00.000Z",
+      video_url: null,
+      created_at: "2027-01-02T08:00:00.000Z",
+      is_published: true,
+      seo_title:
+        "LTX 2.5 Licon MSR V2 in ComfyUI: 5 Subject + 2 Speaker Audio References",
+      seo_description:
+        "Run Licon MSR V2 in ComfyUI for LTX 2.5 multi-character consistency and dual-speaker audio references (audio_ref1/audio_ref2), with exact nodes, slot rules, and Ingredients comparison.",
+    },
     {
       id: "static-tutorial-ltx-2-5-comfyui-official-workflows",
       slug: "ltx-2-5-comfyui-official-workflows-t2v-i2v-flf2v-audio",

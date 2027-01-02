@@ -70,10 +70,13 @@ const hints: Record<string, string> = {
   "ltx23-dev-fp8": "The listed Kijai variant starts with ltx-2-3. Verify the separator with your workflow author.",
   "ltx23-gemma-full": "Check split_files/text_encoders. The current Gemma filename lacks the comfy_ prefix.",
   "ltx23-ic-lora-lipdub": "The repository lists DubIt. Ask the workflow author which version the loader needs.",
+  "ltx25-licon-msr-v2": "Install ComfyUI-LTX2.5-MSR and load via ComfyUI-LTX2.5-MSR IC-LoRA Loader + Multi-Reference Guide (not stock LoraLoader). Base LTX 2.5 transformer, Gemma 4, and VAEs are still required.",
 };
 function loader(model: ModelVariant) {
+  if (model.runtime === "diffusers-torchao") return "Diffusers + torchao (not ComfyUI UNETLoader)";
   const category = getModelCategory(model);
   if (model.id === "ltx23-ic-lora-hdr-emb" || model.id === "ltx25-ic-lora-sdr-to-hdr-emb") return "HDR scene embedding input";
+  if (model.id === "ltx25-licon-msr-v2") return "ComfyUI-LTX2.5-MSR IC-LoRA Loader";
   if (category === "checkpoint") {
     if (model.type === "gguf") return "Unet Loader (GGUF)";
     return getInstallFolder(category, model).includes("diffusion_models") ? "UNETLoader" : "CheckpointLoaderSimple";
@@ -104,13 +107,18 @@ export async function generateMetadata({
   const model = findModel(id);
   if (!model) return { title: "Model Not Found" };
 
+  const isDiffusersTorchao = model.runtime === "diffusers-torchao";
   const category = getModelCategory(model);
   const folder = getInstallFolder(category,model);
   const shortFolder = folder.replace(/^ComfyUI\//, "");
   const file = model.hfUrl.includes("/blob/");
   const tier = model.id === "ltx23-distilled-fp8-24gb" ? "24 GB offload" : "";
-  const title = model.filename + (tier ? " · "+tier : file ? " · ComfyUI setup" : " · File lookup");
-  const description = [model.filename, tier, file ? model.size + (model.gated ? " · gated file." : " · file page.") : "Exact file unconfirmed.", shortFolder, hints[model.id] || loader(model) + " for LTX " + familyOf(model) + ". Check JSON dependencies."].filter(Boolean).join(" ");
+  const title = isDiffusersTorchao
+    ? `${model.filename} · Diffusers / torchao setup`
+    : model.filename + (tier ? " · "+tier : file ? " · ComfyUI setup" : " · File lookup");
+  const description = isDiffusersTorchao
+    ? `${model.filename} ${model.size} · public Diffusers / torchao file. Load via torchao unflatten_tensor_state_dict + LTX2VideoTransformer3DModel (not ComfyUI UNETLoader).`
+    : [model.filename, tier, file ? model.size + (model.gated ? " · gated file." : " · file page.") : "Exact file unconfirmed.", shortFolder, hints[model.id] || loader(model) + " for LTX " + familyOf(model) + ". Check JSON dependencies."].filter(Boolean).join(" ");
 
   return {
     title,
@@ -135,6 +143,7 @@ export default async function ModelDetailPage({
   if (!model) notFound();
 
   const manualGGUF = familyOf(model) === "2.5" && model.type === "gguf";
+  const isDiffusersTorchao = model.runtime === "diffusers-torchao";
   const related = relatedModels(model);
   const file = model.hfUrl.includes("/blob/");
 
@@ -208,7 +217,9 @@ export default async function ModelDetailPage({
     url: `https://ltxworkflow.com/models/${model.id}`,
     ...(file ? { sameAs: model.hfUrl } : {}),
     fileSize: model.size,
-    softwareRequirements: `NVIDIA GPU with ${model.vram}GB planning tier, ComfyUI`,
+    softwareRequirements: isDiffusersTorchao
+      ? `NVIDIA GPU with ${model.vram}GB planning tier, PyTorch 2.13, torchao 0.18, Diffusers`
+      : `NVIDIA GPU with ${model.vram}GB planning tier, ComfyUI`,
     offers: {
       "@type": "Offer",
       price: "0",
@@ -307,15 +318,34 @@ export default async function ModelDetailPage({
               <span aria-hidden>↗</span>
             </a>
             <CopyFilenameButton filename={model.filename} />
-            <CopyFilenameButton filename={installPath} label="Copy folder" />
+            {!isDiffusersTorchao && (
+              <CopyFilenameButton filename={installPath} label="Copy folder" />
+            )}
           </div>
-          <div className="text-xs text-gray-300 bg-gray-950/40 rounded-lg p-3 font-mono break-all">
-            <span className="text-gray-300">Install path:</span>{" "}
-            <span className="text-gray-200">{installPath}</span>
-            <span className="text-gray-500"> + </span>
-            <span className="text-violet-300">{model.filename}</span>
-          </div>
-          {manualGGUF ? (
+          {isDiffusersTorchao ? (
+            <div className="text-xs text-gray-300 bg-gray-950/40 rounded-lg p-3 font-mono break-all">
+              <span className="text-gray-300">Runtime target:</span>{" "}
+              <span className="text-amber-300">Diffusers (Lightricks/LTX-2.5-Diffusers) + torchao.prototype.safetensors</span>
+            </div>
+          ) : (
+            <div className="text-xs text-gray-300 bg-gray-950/40 rounded-lg p-3 font-mono break-all">
+              <span className="text-gray-300">Install path:</span>{" "}
+              <span className="text-gray-200">{installPath}</span>
+              <span className="text-gray-500"> + </span>
+              <span className="text-violet-300">{model.filename}</span>
+            </div>
+          )}
+          {isDiffusersTorchao ? (
+            <p className="text-amber-200">
+              <strong>Diffusers / Python (torchao) only — not for ComfyUI UNETLoader.</strong>{" "}
+              This file stores weights in <code className="font-mono">torchao</code>&apos;s flattened safetensors layout for{" "}
+              <code className="font-mono">LTX2VideoTransformer3DModel</code>. For ComfyUI, use{" "}
+              <Link className="underline" href="/models/ltx25-distilled-int8">official comfy-int8-convrot</Link>{" "}
+              (stock <code className="font-mono">UNETLoader</code>) or{" "}
+              <Link className="underline" href="/models/ltx25-unsloth-distilled-ud-q4kxl">Unsloth GGUF UD-Q4_K_XL</Link>{" "}
+              (<code className="font-mono">Unet Loader (GGUF)</code>).
+            </p>
+          ) : manualGGUF ? (
             <p className="text-amber-200">
               <strong>Manual GGUF setup required.</strong> Install{" "}
               <a className="underline" href="https://github.com/city96/ComfyUI-GGUF">ComfyUI-GGUF</a>{" "}
@@ -327,15 +357,26 @@ export default async function ModelDetailPage({
             <p><strong>{loader(model)}</strong> · {hints[id] || "Missing from the list? Refresh ComfyUI and reselect the exact filename in the loader."}</p>
           )}
           <div className="flex flex-wrap gap-4 text-violet-200 underline">
-            <Link href="/workflow-checker">Fix missing files or nodes</Link>
-            {manualGGUF ? (
+            {isDiffusersTorchao ? (
               <>
-                <Link href="/guide/ltx-2-5-gguf-comfyui">How to load LTX 2.5 GGUF in ComfyUI</Link>
-                <Link href="/guide/ltx-2-5-comfyui">Review GGUF files &amp; install order</Link>
+                <Link href="/models/ltx25-distilled-int8">ComfyUI official INT8 alternative</Link>
+                <Link href="/models/ltx25-unsloth-distilled-ud-q4kxl">ComfyUI Unsloth GGUF alternative</Link>
+                <Link href="/guide/ltx-2-5-comfyui">LTX 2.5 ComfyUI setup guide</Link>
               </>
             ) : (
-              <Link href={"/workflows?family="+familyOf(model)+"#workflow"}>Compare preset &amp; download JSON</Link>
+              <>
+                <Link href="/workflow-checker">Fix missing files or nodes</Link>
+                {manualGGUF ? (
+                  <>
+                    <Link href="/guide/ltx-2-5-gguf-comfyui">How to load LTX 2.5 GGUF in ComfyUI</Link>
+                    <Link href="/guide/ltx-2-5-comfyui">Review GGUF files &amp; install order</Link>
+                  </>
+                ) : (
+                  <Link href={"/workflows?family="+familyOf(model)+"#workflow"}>Compare preset &amp; download JSON</Link>
+                )}
+              </>
             )}
+            {id==="ltx25-licon-msr-v2" && <Link href="/resources/tutorials/ltx-2-5-multiple-subject-and-audio-reference-msr-comfyui">MSR V2 multi-subject &amp; audio tutorial</Link>}
             {id==="ltx23-dev-fp8" && <Link href="/models/ltx23-dev-fp8-dash">Compare dash spelling</Link>}
             {id==="ltx23-ic-lora-lipdub" && <Link href="/models/ltx23-ic-lora-dubit">Compare DubIt</Link>}
             {id==="ltx23-spatial-upscaler-x2-11" && <Link href="/models/ltx23-spatial-upscaler">Legacy x2 1.0</Link>}
@@ -402,7 +443,7 @@ export default async function ModelDetailPage({
                 </>
               )}
             </p>
-            <GpuCompatibilityTable vram={model.vram} type={model.filename.includes("fp8")?model.type:"full"} />
+            <GpuCompatibilityTable vram={model.vram} type={model.filename.toLowerCase().includes("fp8")?model.type:"full"} />
             {model.recommendation && (
               <p className="text-gray-400 leading-relaxed pt-2 border-t border-gray-800">
                 <span className="text-gray-500">Recommendation: </span>
@@ -416,32 +457,66 @@ export default async function ModelDetailPage({
         <section className="space-y-3">
           <h2 className="text-2xl font-bold text-gray-100 break-all">How to use {model.filename}</h2>
           <div className="bg-gray-900 rounded-xl p-5 space-y-4 text-sm text-gray-300">
-            <ol className="space-y-2 list-decimal list-inside">
-              <li>
-                {file ? "Review access and download from " : "Confirm the filename before downloading from "}
-                <a
-                  data-model={model.id} href={model.hfUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-violet-400 hover:text-violet-300 underline"
-                >
-                  HuggingFace
-                </a>
-                .
-              </li>
-              <li>
-                Place it in <span className="font-mono text-gray-200">{installPath}</span>{" "}
-                inside your ComfyUI directory.
-              </li>
-              <li>
-                Restart ComfyUI (or refresh the model list from the menu).
-              </li>
-              <li>
-                {manualGGUF
-                  ? `Use a workflow with ${loader(model)} and select the exact filename.`
-                  : "Load a compatible workflow — see below."}
-              </li>
-            </ol>
+            {isDiffusersTorchao ? (
+              <ol className="space-y-2 list-decimal list-inside">
+                <li>
+                  Review the LTX-2.x Community License and download{" "}
+                  <span className="font-mono text-gray-200">{model.filename}</span> from{" "}
+                  <a
+                    data-model={model.id} href={model.hfUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-violet-400 hover:text-violet-300 underline"
+                  >
+                    HuggingFace
+                  </a>
+                  .
+                </li>
+                <li>
+                  Install the verified Python runtime from the repo README: PyTorch 2.13,{" "}
+                  <span className="font-mono text-gray-200">torchao</span> 0.18, and Hugging Face{" "}
+                  <span className="font-mono text-gray-200">diffusers</span> from main.
+                </li>
+                <li>
+                  Reconstruct the flattened state dict via{" "}
+                  <span className="font-mono text-gray-200">torchao.prototype.safetensors.safetensors_support.unflatten_tensor_state_dict</span>{" "}
+                  and load it strictly into Diffusers{" "}
+                  <span className="font-mono text-gray-200">LTX2VideoTransformer3DModel</span>.
+                </li>
+                <li>
+                  Keep the remaining pipeline components (text encoder, connectors, VAEs, vocoder, latent upsampler) from{" "}
+                  <span className="font-mono text-gray-200">Lightricks/LTX-2.5-Diffusers</span>. Do not copy this file into{" "}
+                  <span className="font-mono text-gray-200">ComfyUI/models/diffusion_models/</span>.
+                </li>
+              </ol>
+            ) : (
+              <ol className="space-y-2 list-decimal list-inside">
+                <li>
+                  {file ? "Review access and download from " : "Confirm the filename before downloading from "}
+                  <a
+                    data-model={model.id} href={model.hfUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-violet-400 hover:text-violet-300 underline"
+                  >
+                    HuggingFace
+                  </a>
+                  .
+                </li>
+                <li>
+                  Place it in <span className="font-mono text-gray-200">{installPath}</span>{" "}
+                  inside your ComfyUI directory.
+                </li>
+                <li>
+                  Restart ComfyUI (or refresh the model list from the menu).
+                </li>
+                <li>
+                  {manualGGUF
+                    ? `Use a workflow with ${loader(model)} and select the exact filename.`
+                    : "Load a compatible workflow — see below."}
+                </li>
+              </ol>
+            )}
             {compatibleWorkflows.length > 0 && (
               <div className="pt-3 border-t border-gray-800">
                 <p className="text-gray-400 mb-2">Reference graphs · inspect loaders before replacing weights:</p>
@@ -666,13 +741,21 @@ function buildTroubleshooting(
 ): { q: string; a: string }[] {
   const list: { q: string; a: string }[] = [];
 
+  if (model.runtime === "diffusers-torchao") {
+    list.push({
+      q: "CUDA out of memory error when running the Diffusers pipeline",
+      a: `${model.filename} is listed in the ${model.vram}GB planning tier. Actual memory depends on resolution, frame count, and whether the text encoder and VAEs stay resident:\n• Call pipe.enable_model_cpu_offload() and pipe.vae.enable_tiling()\n• Lower resolution (multiples of 32) or frame count (8n+1)\n• For ComfyUI GGUF offloading on 16 GB cards, use unsloth/LTX-2.5-GGUF (UD-Q4_K_XL) instead.`,
+    });
+    return list;
+  }
+
   const installPathForTrouble = getInstallFolder(getModelCategory(model),model);
   list.push({
     q: "ComfyUI doesn't see the file after I downloaded it",
     a: `Make sure the file is in ${installPathForTrouble} (not a subfolder). Restart ComfyUI fully — the menu refresh sometimes misses new files. Filename must match exactly: ${model.filename}.`,
   });
 
-  if (model.type === "fp8" && model.filename.includes("fp8")) {
+  if (model.type === "fp8" && model.filename.toLowerCase().includes("fp8")) {
     list.push({
       q: "I get a CUDA error mentioning fp8 / scaled / matmul",
       a: "FP8 scaled matmuls require an RTX 40-series GPU or newer (Ada Lovelace architecture). RTX 30-series and older cannot run FP8 weights at native precision. Use the BF16 variant instead, or the MXFP8 block-32 alternative.",

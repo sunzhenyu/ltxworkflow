@@ -91,6 +91,21 @@ const LTX_25_GROUPS = [
     ],
     note: "Official Lightricks LTX 2.5 IC-LoRAs and LoRAs — each lives in its own gated Hugging Face repository (click Agree and Access per repo). Includes 3D Layout to Render, tiled Refine Details, Alpha Gen matting, archive Restore, SDR-to-HDR (+ required scene-emb companion), plus Creative Lab restoration/VFX/relighting adapters. LTX 2.3 LoRAs generally do not work on 2.5 (Restore is the card-verified exception). Place in models/loras/.",
   },
+  {
+    id: "25-community-loras",
+    label: "LTX 2.5 · Community Multi-Reference & Audio LoRAs (ComfyUI)",
+    ids: ["ltx25-licon-msr-v2"],
+    note: "Public Apache-2.0 community multi-subject LoRA from LiconStudio/LTX-2.5-Multiple-Subject-Reference. V2 (2.22 GB) adds dual-speaker voice references (audio_ref1/audio_ref2 via native LTXV Audio VAE Encode) alongside up to 5 visual references (pic1–pic4 + background), superseding image-only V1 (1.31 GB). Requires ComfyUI-LTX2.5-MSR custom nodes plus base LTX 2.5 transformer, Gemma 4, and VAEs. Place in models/loras/.",
+  },
+  {
+    id: "25-diffusers-torchao",
+    label: "LTX 2.5 · Diffusers / PyTorch (torchao) Quants — Not for ComfyUI UNETLoader (Unsloth)",
+    ids: [
+      "ltx25-unsloth-int8-convrot-diffusers",
+      "ltx25-unsloth-fp8-diffusers",
+    ],
+    note: "Public weights from unsloth/LTX-2.5-FP8 (LTX-2.x Community License) quantized from Lightricks/LTX-2.5-Diffusers in torchao flattened safetensors layout for Diffusers LTX2VideoTransformer3DModel (PyTorch 2.13 / torchao 0.18). Do NOT drop these into ComfyUI's stock UNETLoader — ComfyUI users should use Lightricks' comfy-int8-convrot or unsloth/LTX-2.5-GGUF instead. Unrotated INT8 (higher LPIPS at 25.11 GB) and the undocumented Diffusers text encoder (without ComfyUI's bundled projection) are intentionally omitted.",
+  },
 ];
 
 const VRAM_GROUPS = [
@@ -217,7 +232,7 @@ export default function ModelsPage() {
   const modelMap = Object.fromEntries(MODELS.map((m) => [m.id, m]));
 
   return (
-    <main className="max-w-6xl mx-auto px-4 py-8 space-y-8">
+    <main className="[overflow-wrap:anywhere] max-w-6xl mx-auto px-4 py-8 space-y-8">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({
         "@context": "https://schema.org",
         "@type": "SoftwareApplication",

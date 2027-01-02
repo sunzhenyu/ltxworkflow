@@ -29,6 +29,11 @@ export type ModelVariant = {
   // Access" before the file downloads (LTX 2.5's official repos are gated;
   // LTX 2.3's were not).
   gated?: boolean;
+  // Target inference runtime. Defaults to "comfyui" when omitted.
+  // Set to "diffusers-torchao" for Hugging Face weights packaged in torchao's
+  // flattened safetensors layout for Diffusers/Python (not directly loadable in
+  // ComfyUI's stock UNETLoader).
+  runtime?: "comfyui" | "diffusers-torchao";
 };
 
 export function familyOf(m: ModelVariant): "2.3" | "2.5" {
@@ -2314,6 +2319,137 @@ export const MODELS: ModelVariant[] = [
       released: "2026-09-06",
       source: "elix3r/gemma4-12b-with-proj-ltx-2.5-GGUF (HuggingFace)",
       notes: "Added alongside Q4_K_M in the September update to the repo.",
+    },
+  },
+  // ── LTX 2.5 community multi-reference & audio LoRAs (LiconStudio) ─────────
+  // Public Apache-2.0 repo (gated: false). Requires ComfyUI-LTX2.5-MSR custom
+  // nodes plus base LTX 2.5 transformer, Gemma 4 text encoder, and VAEs.
+  {
+    id: "ltx25-licon-msr-v2",
+    name: "LTX 2.5 Licon MSR V2 (Multi-Subject & Audio Reference)",
+    filename: "LTX-2.5-Licon-MSR-V2.safetensors",
+    size: "2.22 GB",
+    vram: 24,
+    type: "lora",
+    hfUrl: "https://huggingface.co/LiconStudio/LTX-2.5-Multiple-Subject-Reference/blob/main/LTX-2.5-Licon-MSR-V2.safetensors",
+    description: "Community multi-reference IC-LoRA V2 for LTX 2.5 (Apache 2.0, public): conditions generation on up to 5 reference images (pic1–pic4 plus optional background) and up to 2 speaker voice references (audio_ref1/audio_ref2) using learned slot embeddings. Supersedes image-only V1 (1.31 GB) with audio-reference support, cleaner character motion, reduced clipping, and fewer erratic cuts. Requires the ComfyUI-LTX2.5-MSR custom node. Place in models/loras/.",
+    badge: "Multi-Ref + Audio",
+    recommendation: "Install ComfyUI-LTX2.5-MSR (v1.2.2+) and load through ComfyUI-LTX2.5-MSR IC-LoRA Loader + Multi-Reference Guide — standard LoraLoader will not extract its learned slot embeddings. Encode speaker clips with native LTXV Audio VAE Encode into audio_ref1/audio_ref2 (paired with pic1/pic2), and keep LTXVCropGuides after sampling before VAE decode. Still requires base LTX 2.5 transformer, Gemma 4 12B, and video/audio VAEs.",
+    isNew: true,
+    family: "2.5",
+    gated: false,
+    technicalNotes:
+      "Licon MSR V2 (Multiple Subject Reference, arXiv:2609.18393) encodes each reference image into the same latent space as the target video, assigns it a learned Fourier-MLP slot embedding (`reference_slot_embedding.*`), and prepends reference tokens at consecutive negative temporal positions so LTX 2.5's native self-attention retrieves characters, outfits, props, and locations across shots.\n\nCompared with the earlier image-only V1 checkpoint (`LTX-2.5-Licon-MSR-V1.safetensors`, 1.31 GB, released 2026-08-14), V2 (2.22 GB, released 2026-09-21) adds AVref dual-speaker audio reference support (`reference_audio_slot_embedding.*`), reduces clipping and interpenetration, broadens camera movement and framing variety, improves character motion naturalness and shot-transition coherence, and cuts unintended duplication of reference objects.\n\nIn ComfyUI, `ComfyUI-LTX2.5-MSR` exposes two unified nodes: `ComfyUILTX25MSRICLoRALoader` (loads the LoRA and validates both visual and audio slot-embedding weights) and `ComfyUILTX25MSRMultiReferenceGuide` (accepts `pic1`–`pic4`, `background`, `reference_frames` of `25` or `33` defaulting to `33`, and optional `audio_ref1`/`audio_ref2` latents from native `LTXVAudioVAEEncode`). Audio references occupy sparse absolute 5-second negative time windows (0.04 s margin) without shifting missing slots. Current MSR inference requires batch size 1 and a video-only latent before `LTXVConcatAVLatent`. No local GPU FPS or peak-VRAM benchmarks are claimed here — memory depends on your chosen LTX 2.5 base transformer quant, encoder, resolution, and offload settings.",
+    whenToChoose:
+      "Choose Licon MSR V2 over Lightricks' official `Ingredients` IC-LoRA (`ltx-2.5-22b-ic-lora-ingredients-0.9.safetensors`) when you want up to 5 separate reference-image inputs (`pic1`–`pic4` + `background`) instead of a single composite reference sheet, or when you need dual-speaker voice cloning (`audio_ref1` / `audio_ref2`) bound directly to two on-screen characters.\n\nChoose V2 over V1 (`LTX-2.5-Licon-MSR-V1.safetensors`) for all new workflows unless reproducing an older V1-only graph. Note the model card's documented V2 limitation: environmental sound generation currently expects background music inside the voice-reference audio clip, or ambient sound may fail to generate properly.",
+    knownIssues: [
+      {
+        error: "Environmental or ambient sound is missing when using voice-reference audio",
+        cause: "Documented V2 limitation on the Hugging Face model card: environmental sound generation currently relies on background music being present in the voice-reference audio.",
+        fix: "Include light background ambience/music in the voice-reference audio clip if you need environmental sound, or leave audio_ref1/audio_ref2 disconnected when voice locking is unnecessary.",
+      },
+      {
+        error: "Reference frames appear inside the decoded output video",
+        cause: "Prepended negative-time reference slots were not stripped before video VAE decoding.",
+        fix: "Pass the guide conditioning outputs and sampled video latent (after LTXVSeparateAVLatent) through LTXVCropGuides before VAEDecode / VAEDecodeTiled.",
+      },
+      {
+        error: "Guide latent shape error or 'This LoRA does not contain reference_slot_embedding weights'",
+        cause: "Either a combined audio-video latent was fed into the guide node, or a standard non-MSR LoRA was selected in ComfyUILTX25MSRICLoRALoader.",
+        fix: "Connect ComfyUILTX25MSRMultiReferenceGuide to the video-only latent BEFORE LTXVConcatAVLatent (batch size 1), and select LTX-2.5-Licon-MSR-V2.safetensors inside ComfyUI/models/loras/.",
+      },
+    ],
+    releaseInfo: {
+      released: "2026-09-21",
+      source: "LiconStudio/LTX-2.5-Multiple-Subject-Reference (HuggingFace)",
+      notes: "Apache 2.0 public release (paper arXiv:2609.18393). Ships alongside LTX2.5-MSR-sample-workflow-V2.json; requires github.com/liconstudio/ComfyUI-LTX2.5-MSR.",
+    },
+    pathVariants: [
+      "ltx2.5\\LTX-2.5-Licon-MSR-V2.safetensors",
+      "loras/LTX-2.5-Licon-MSR-V2.safetensors",
+    ],
+  },
+  // ── LTX 2.5 Diffusers / torchao quants (Unsloth) ──────────────────────────
+  // Public repo unsloth/LTX-2.5-FP8 (gated: false, 356k+ downloads). README
+  // confirms every single-file .safetensors uses torchao's flattened layout
+  // (tensor_names + unsloth_root::<name>) built from Lightricks/LTX-2.5-Diffusers
+  // for Diffusers LTX2VideoTransformer3DModel — NOT ComfyUI stock UNETLoader.
+  // Unrotated LTX-2.5-INT8.safetensors (higher LPIPS at identical 25.11 GB) and
+  // undocumented LTX-2.5-text_encoder-INT8-ConvRot.safetensors (Diffusers TE
+  // without ComfyUI's bundled projection) are intentionally omitted.
+  {
+    id: "ltx25-unsloth-int8-convrot-diffusers",
+    name: "LTX 2.5 Distilled INT8-ConvRot (Unsloth · Diffusers/torchao)",
+    filename: "LTX-2.5-INT8-ConvRot.safetensors",
+    size: "25.11 GB",
+    vram: 24,
+    vramMax: 32,
+    type: "int8",
+    runtime: "diffusers-torchao",
+    hfUrl: "https://huggingface.co/unsloth/LTX-2.5-FP8/blob/main/LTX-2.5-INT8-ConvRot.safetensors",
+    description: "Unsloth's recommended INT8 W8A8 Hadamard-rotated (group-256 ConvRot) quantization of the Lightricks/LTX-2.5-Diffusers distilled video DiT (public repo, no gate). Saved in torchao flattened safetensors layout for Diffusers + Python (torch 2.13 / torchao 0.18) — NOT directly loadable in ComfyUI's stock UNETLoader. For ComfyUI, use Lightricks' comfy-int8-convrot or unsloth/LTX-2.5-GGUF instead.",
+    badge: "Diffusers / torchao",
+    recommendation: "Diffusers/Python only (not ComfyUI UNETLoader). Best fidelity in unsloth/LTX-2.5-FP8: README reports LPIPS 0.265 / PSNR 20.2 dB vs BF16 (ahead of FP8 at 0.366 and unrotated INT8 at 0.385). Rebuild with torchao's unflatten_tensor_state_dict and load into Diffusers LTX2VideoTransformer3DModel alongside the rest of Lightricks/LTX-2.5-Diffusers.",
+    isNew: true,
+    family: "2.5",
+    gated: false,
+    technicalNotes:
+      "Built by Unsloth from the `transformer/` weights of `Lightricks/LTX-2.5-Diffusers` (tensor-identical to `ltx-2.5-22b-distilled-transformer-bf16.safetensors` in `Lightricks/LTX-2.5`). It rotates the inputs of all 480 quantized video linear layers with a block Hadamard transform (group 256) before INT8 W8A8 quantization, while keeping the audio stream, audio-video cross-attention, adaLN/timestep projections, and norms in BF16. The rotation metadata is stored in the file header and applied dynamically to activations at runtime.\n\nAgainst the BF16 DiT at reference distilled settings (1280×704, 121 frames, 24 fps, 8 + 3 two-stage steps, CFG 1), Unsloth's README reports mean LPIPS 0.265 (max frame 0.449) and mean PSNR 20.2 dB (min frame 16.8 dB) — substantially closer to BF16 than `LTX-2.5-FP8.safetensors` (0.366) or unrotated `LTX-2.5-INT8.safetensors` (0.385, omitted here).\n\nImportant format boundary: every single-file `.safetensors` in `unsloth/LTX-2.5-FP8` uses `torchao`'s flattened safetensors layout (`tensor_names` plus per-tensor header entries, with root parameters stored as `unsloth_root::<name>`), verified on PyTorch 2.13 and `torchao` 0.18 without pickled code. It replaces the 38.0 GB BF16 `transformer` of `Lightricks/LTX-2.5-Diffusers` via `unflatten_tensor_state_dict`, leaving the Diffusers text encoder, connectors, VAEs, vocoder, and latent upsampler unchanged. It is NOT a ComfyUI `UNETLoader` checkpoint; ComfyUI users should use `ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors` (21.50 GB) or `unsloth/LTX-2.5-GGUF` instead.",
+    whenToChoose:
+      "Choose `LTX-2.5-INT8-ConvRot.safetensors` when running LTX 2.5 in Python with Hugging Face `diffusers` (`LTX2VideoTransformer3DModel`) + `torchao` (or Unsloth Studio) and you want the highest visual fidelity in `unsloth/LTX-2.5-FP8` without staging the 38.0 GB BF16 Diffusers transformer.\n\nIf you run ComfyUI, do NOT download this file for `models/diffusion_models/`: use official `ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors` (stock `UNETLoader`) or `ltx-2.5-22b-distilled-UD-Q4_K_XL.gguf` / `Q8_0.gguf` (`Unet Loader (GGUF)`).",
+    knownIssues: [
+      {
+        error: "ComfyUI UNETLoader fails with unexpected keys or 'unsloth_root::' errors",
+        cause: "Files in unsloth/LTX-2.5-FP8 are packaged in torchao's flattened Diffusers layout, not ComfyUI's native safetensors key format.",
+        fix: "For ComfyUI, switch to ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors (stock UNETLoader) or unsloth/LTX-2.5-GGUF (ComfyUI-GGUF). Use this file only with Diffusers + torchao.",
+      },
+      {
+        error: "State dict fails to load directly with load_file() in Diffusers",
+        cause: "The safetensors file stores torchao flattened tensor metadata that must be unflattened before strict loading into LTX2VideoTransformer3DModel.",
+        fix: "Install PyTorch 2.13+ and torchao 0.18+ as documented in the repo README, and rebuild the state dict via torchao.prototype.safetensors.safetensors_support.unflatten_tensor_state_dict.",
+      },
+    ],
+    releaseInfo: {
+      released: "2026-11-09",
+      source: "unsloth/LTX-2.5-FP8 (HuggingFace)",
+      notes: "Public repo under LTX-2.x Community License Agreement. Diffusers + torchao layout (not ComfyUI UNETLoader).",
+    },
+  },
+  {
+    id: "ltx25-unsloth-fp8-diffusers",
+    name: "LTX 2.5 Distilled FP8 (Unsloth · Diffusers/torchao)",
+    filename: "LTX-2.5-FP8.safetensors",
+    size: "19.06 GB",
+    vram: 24,
+    type: "fp8",
+    runtime: "diffusers-torchao",
+    hfUrl: "https://huggingface.co/unsloth/LTX-2.5-FP8/blob/main/LTX-2.5-FP8.safetensors",
+    description: "Unsloth FP8 e4m3 (per-row scaled) quantization of the Lightricks/LTX-2.5-Diffusers distilled video DiT (19.06 GB, public repo). Saved in torchao flattened safetensors layout for Diffusers + Python (torch 2.13 / torchao 0.18) — NOT directly loadable in ComfyUI's stock UNETLoader. For ComfyUI, use official comfy-int8-convrot or unsloth/LTX-2.5-GGUF instead.",
+    badge: "Diffusers / torchao",
+    recommendation: "Diffusers/Python only (not ComfyUI UNETLoader). Smaller 19.06 GB disk footprint than INT8-ConvRot (25.11 GB), with higher error (README reports LPIPS 0.366 / PSNR 17.6 dB vs BF16; Unsloth recommends LTX-2.5-INT8-ConvRot.safetensors when you can spare the extra 6 GB). Requires FP8-capable hardware (RTX 40xx+/Hopper/Blackwell) and torchao unflatten_tensor_state_dict.",
+    isNew: true,
+    family: "2.5",
+    gated: false,
+    technicalNotes:
+      "Quantized by Unsloth from the `transformer/` weights of `Lightricks/LTX-2.5-Diffusers` using FP8 e4m3 with per-row scales across every linear layer with at least 512 features. According to Unsloth's README, loading this file is bit-identical to quantizing the 38.0 GB BF16 Diffusers transformer on the fly with the same recipe — avoiding the full BF16 download and staging.\n\nAt reference distilled settings (1280×704, 121 frames, 24 fps, 8 + 3 two-stage steps, CFG 1), Unsloth reports mean LPIPS 0.366 (max frame 0.518) and mean PSNR 17.6 dB (min frame 11.6 dB) vs BF16. Because it uses `torchao`'s flattened safetensors layout (`tensor_names` + `unsloth_root::<name>`), it must be reconstructed with `torchao.prototype.safetensors.safetensors_support.unflatten_tensor_state_dict` and loaded into Diffusers' `LTX2VideoTransformer3DModel` (verified with PyTorch 2.13 and `torchao` 0.18). It will NOT load in ComfyUI's stock `UNETLoader`.",
+    whenToChoose:
+      "Choose `LTX-2.5-FP8.safetensors` only for Python/Diffusers (`LTX2VideoTransformer3DModel`) + `torchao` workflows on FP8-capable GPUs when minimizing transformer disk size (19.06 GB vs 25.11 GB) matters more than the fidelity jump of `LTX-2.5-INT8-ConvRot.safetensors`.\n\nIf you use ComfyUI, skip this file: there is no official ComfyUI FP8 checkpoint for LTX 2.5 — use `ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors` (stock `UNETLoader`) or `unsloth/LTX-2.5-GGUF` (`Unet Loader (GGUF)`).",
+    knownIssues: [
+      {
+        error: "ComfyUI UNETLoader fails when loading LTX-2.5-FP8.safetensors",
+        cause: "This checkpoint uses torchao flattened safetensors keys for Hugging Face Diffusers, not ComfyUI's diffusion_models format.",
+        fix: "For ComfyUI, use Lightricks' ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors (UNETLoader) or unsloth/LTX-2.5-GGUF (Unet Loader (GGUF)).",
+      },
+      {
+        error: "Higher visual drift vs BF16 than expected, or FP8 unsupported on RTX 30-series",
+        cause: "FP8 e4m3 per-row quantization has higher error (LPIPS 0.366) than Hadamard-rotated INT8-ConvRot (0.265) and needs native FP8 support (Ada/Hopper/Blackwell).",
+        fix: "Switch to LTX-2.5-INT8-ConvRot.safetensors in Diffusers/torchao, or use GGUF / comfy-int8-convrot in ComfyUI.",
+      },
+    ],
+    releaseInfo: {
+      released: "2026-10-16",
+      source: "unsloth/LTX-2.5-FP8 (HuggingFace)",
+      notes: "Public repo under LTX-2.x Community License Agreement. Diffusers + torchao layout (not ComfyUI UNETLoader).",
     },
   },
 ];

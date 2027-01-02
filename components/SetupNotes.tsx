@@ -2,12 +2,37 @@ import Link from "next/link";
 import { familyOf, type ModelVariant } from "@/lib/models";
 export default function SetupNotes({ model }: { model: ModelVariant }) {
   const newer = familyOf(model) === "2.5";
+  const isDiffusersTorchao = model.runtime === "diffusers-torchao";
   return (
     <section className="rounded-2xl bg-violet-950/30 border border-violet-900 p-5 space-y-3 text-sm text-gray-300 break-words">
       <h2 className="font-semibold text-lg text-white">
-        LTX {familyOf(model)} · Match the loader
+        LTX {familyOf(model)} · {isDiffusersTorchao ? "Diffusers + torchao vs ComfyUI" : "Match the loader"}
       </h2>
-      {newer ? (
+      {isDiffusersTorchao ? (
+        <>
+          <p>
+            Python / Diffusers only · files in{" "}
+            <code className="font-mono text-violet-200">unsloth/LTX-2.5-FP8</code>{" "}
+            replace the 38 GB BF16 transformer of{" "}
+            <code className="font-mono text-violet-200">Lightricks/LTX-2.5-Diffusers</code>{" "}
+            using <code className="font-mono text-violet-200">torchao</code>&apos;s
+            flattened safetensors layout (<code className="font-mono text-violet-200">unflatten_tensor_state_dict</code>).
+            They do not load in ComfyUI&apos;s stock <code className="font-mono text-violet-200">UNETLoader</code>.
+          </p>
+          <p>
+            Using ComfyUI instead? Pick{" "}
+            <Link href="/models/ltx25-distilled-int8" className="underline">
+              official comfy-int8-convrot
+            </Link>{" "}
+            (21.50 GB, stock <code className="font-mono text-violet-200">UNETLoader</code>)
+            or{" "}
+            <Link href="/models/ltx25-unsloth-distilled-ud-q4kxl" className="underline">
+              Unsloth GGUF UD-Q4_K_XL
+            </Link>{" "}
+            (14.00 GB, public, <code className="font-mono text-violet-200">Unet Loader (GGUF)</code>).
+          </p>
+        </>
+      ) : newer ? (
         <>
           {model.type === "gguf" && (
             <p>
